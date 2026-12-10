@@ -15,7 +15,6 @@ workdir/
 _skilltest/
 *.html
 !assets/report-template.html
-!assets/report-template.html
 *.xlsx
 
 # 操作系统 / 编辑器
