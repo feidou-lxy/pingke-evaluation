@@ -49,9 +49,9 @@ fi
 
 # 自检：确认技能文件完好、报告模板未被改动、把关有效
 if command -v python3 >/dev/null 2>&1 && python3 "$DEST/scripts/selftest.py" >"$TMP/selftest.log" 2>&1; then
-  echo "✅ 技能已安装到：$DEST（自检全部通过）"
+  echo "✅ 技能已安装到：${DEST}（自检全部通过）"
 else
-  echo "⚠️ 技能已放到 $DEST，但自检没有通过：文件可能不完整。" >&2
+  echo "⚠️ 技能已放到 ${DEST}，但自检没有通过：文件可能不完整。" >&2
   echo "   请重新运行本安装命令；仍有问题请联系维护人。" >&2
   [ -f "$TMP/selftest.log" ] && grep '✗' "$TMP/selftest.log" >&2 || true
 fi
