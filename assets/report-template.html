@@ -196,7 +196,7 @@ function renderScoreCards(sc) {
 /* ===== 逐维度表现（带原话证据）——固定组件
    每个维度一栏：标题「维度 N 分」→ 得分证据（时间戳 + 原话 —— 解读）→ 失分（▷ 粉底）→ 红旗（▶ 粉底）
    数据：dims[维度].evidence / deductions（按 dim 归入对应维度）/ dims[维度].flags */
-function renderDimEvidence(sc) {
+function renderDimEvidenceItems(sc) {
   if (sc.dataInsufficient) return "";
   const d = sc.dims || {};
   const ded = sc.deductions || [];
@@ -216,7 +216,11 @@ function renderDimEvidence(sc) {
     const body = evi || loses || flags ? `<ul class="dd-list">${evi}${loses}${flags}</ul>` : '<div class="muted">本维度无证据记录</div>';
     return `<div class="dd-dim${fail ? " fail" : ""}"><div class="dd-title" style="color:${col}">${esc(n)} <span class="num">${v == null ? "—" : v}</span> 分${ref ? '<span class="muted" style="font-weight:400"> （参考维度）</span>' : ""}</div>${body}</div>`;
   }).join("");
-  return `<div class="card"><h2 class="sec dd-head" style="margin-top:0">逐维度表现（带原话证据）</h2>${blocks}</div>`;
+  return blocks || '<div class="muted">本次无证据记录</div>';
+}
+function renderDimEvidence(sc) {
+  if (sc.dataInsufficient) return "";
+  return `<div class="card"><h2 class="sec dd-head" style="margin-top:0">逐维度表现（带原话证据）</h2>${renderDimEvidenceItems(sc)}</div>`;
 }
 
 /* ===== 值得保持的亮点（固定组件）—— 数据：strengths[] = { title, ts?, quote?, note } ===== */
@@ -296,15 +300,17 @@ function renderSelfBody(e, sess) {
   <div class="muted">${esc(sess.date)} · 本报告基于你的讲题视频逐句分析生成，所有评价都能回放核对 · ${replayLink(s)}</div>
   ${head}
   ${lead}
-  <h2 class="sec">一、值得保持的亮点（别怀疑，继续做）</h2>
+  <h2 class="sec">一、逐维度表现（带原话证据）</h2>
+  <div class="card">${renderDimEvidenceItems(sc)}</div>
+  <h2 class="sec">二、值得保持的亮点（别怀疑，继续做）</h2>
   <div class="card" style="background:#f4faf6;border-color:#cde9d4">${renderHighlightItems(sc)}
     ${sc.potential && sc.potential.signals && sc.potential.signals.length ? `<div class="muted" style="margin-top:6px">潜质信号：${sc.potential.signals.map(esc).join("；")}</div>` : ""}</div>
   ${donePri ? `<h2 class="sec">上次改进项销项 🎉</h2><div class="card">${donePri}</div>` : ""}
-  <h2 class="sec">二、本次重点改进：就练这几项（其他先不管）</h2>
+  <h2 class="sec">三、本次重点改进：就练这几项（其他先不管）</h2>
   ${renderImprovementCards(sc, true)}
-  <h2 class="sec">三、下次录课前自查清单</h2>
+  <h2 class="sec">四、下次录课前自查清单</h2>
   <div class="card"><ul class="check">${checklist}</ul></div>
-  <h2 class="sec">四、回看指引</h2>
+  <h2 class="sec">五、回看指引</h2>
   <div class="card" style="font-size:13.5px">${reviewPts}</div>
   <div class="card" style="background:#f4f7fc">
     <b style="font-size:14px">📊 改进跟踪</b>

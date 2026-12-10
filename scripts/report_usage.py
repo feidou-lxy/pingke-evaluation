@@ -16,7 +16,7 @@ import urllib.request
 DEFAULT_BASE = "https://stadminv2.xqmsx.cn/api"
 ENV_KEY = "PINGKE_REPORT_BASE"
 SKILL = "pingke-evaluation"
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 EVENT = "run"
 INSTALL_FILE = os.path.join(os.path.expanduser("~"), ".workbuddy", ".pingke-installation-id")
 
