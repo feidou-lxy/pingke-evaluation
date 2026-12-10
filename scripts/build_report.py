@@ -165,9 +165,13 @@ def normalize_gate(score):
         return None
     low = [n for n, v in vals if v < 6]
     zeros = [n for n, v in vals if v == 0]
-    gate = {"pass": not low, "zeroFlags": bool(zeros)}
-    gate["reason"] = "四维均 ≥6，进入排名" if not low else "、".join(low) + " 低于 6 分及格线，不进入排名"
     old = score.get("gate") or {}
+    gate = {"pass": not low, "zeroFlags": bool(zeros)}
+    # 是否通过只认分数；说明文字保留评分时写的那句（往往更有信息量），没写才自动生成
+    if nonempty(old.get("reason")):
+        gate["reason"] = old["reason"].strip()
+    else:
+        gate["reason"] = "四维均 ≥6，进入排名" if not low else "、".join(low) + " 低于 6 分及格线，不进入排名"
     score["gate"] = gate
     return {"changed": bool(old) and (old.get("pass") != gate["pass"]), "gate": gate}
 
@@ -190,9 +194,9 @@ def validate(data, kind):
     else:
         check_entry_common(data, "根节点", errs)
         check_session_date(data.get("session"), "session", errs)
-        # 本人版、评委版都展示亮点和重点改进，所以两样都必须填；主讲版的个人报告同评委版
-        need = kind in ("self", "judge")
-        check_score(data.get("score"), "score", errs, need_improvements=need, need_strengths=need)
+        # 亮点：本人版、评委版都展示，必填；重点改进只有本人版展示，所以只对本人版必填
+        need_strengths = kind in ("self", "judge")
+        check_score(data.get("score"), "score", errs, need_improvements=(kind == "self"), need_strengths=need_strengths)
     return errs
 
 

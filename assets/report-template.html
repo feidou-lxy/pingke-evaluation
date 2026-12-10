@@ -150,16 +150,17 @@ function scoreBar(label, score, isRef) {
 }
 
 /* ===== 回放链接（有 lessonKey 给链接；本地视频给说明，不出空链接） ===== */
-function replayLink(s) {
+function replayLink(s, label) {
   const k = s && s.lessonKey;
-  if (k) return `<a class="rlink" target="_blank" href="https://live.eeo.cn/pc.html?lessonKey=${esc(k)}">▶ 打开本课回放</a>`;
+  if (k) return `<a class="rlink" target="_blank" href="https://live.eeo.cn/pc.html?lessonKey=${esc(k)}">▶ ${label || "打开本课回放"}</a>`;
   return `<span>本地视频${s && s.videoName ? "：" + esc(s.videoName) : ""}（无在线回放链接）</span>`;
 }
 
 /* ===== 评分卡（固定组件：本人版 / 评委版 / 主讲版内个人报告 全部用这一个） =====
    样式固定：标题（通过/未通过评分线）→ 说明行 → 四维卡片 + 四维总分 → 潜质评级胶囊 */
-function renderScoreCards(sc) {
+function renderScoreCards(sc, opts) {
   sc = sc || {};
+  const showPot = !(opts && opts.pot === false); // 评委版的潜质评级由下方「潜质评级」框展示（带信号说明），卡片里不重复
   if (sc.dataInsufficient) {
     return `<div class="sc sc-na"><div class="sc-title">⚠ 数据不足，无法完整评分</div><div class="sc-sub">${esc(sc.insufficientNote || "")}</div></div>`;
   }
@@ -179,7 +180,7 @@ function renderScoreCards(sc) {
     const numCls = v == null ? "" : (v >= 6 ? " ok" : " bad");
     return `<div class="${cls}"><div class="sc-label">${esc(label)}</div><div class="sc-num${numCls}">${v == null ? "—" : v}</div></div>`;
   }).join("");
-  const pot = sc.potential && sc.potential.rating ? `<span class="sc-pill">潜质评级：${esc(sc.potential.rating)}</span>` : "";
+  const pot = showPot && sc.potential && sc.potential.rating ? `<span class="sc-pill">潜质评级：${esc(sc.potential.rating)}</span>` : "";
   const bw = d["板书"];
   const board = (bw && typeof bw.score === "number" && bw.score > 0)
     ? `板书（参考维度）${bw.score} 分`
@@ -218,10 +219,6 @@ function renderDimEvidenceItems(sc) {
   }).join("");
   return blocks || '<div class="muted">本次无证据记录</div>';
 }
-function renderDimEvidence(sc) {
-  if (sc.dataInsufficient) return "";
-  return `<div class="card"><h2 class="sec dd-head" style="margin-top:0">逐维度表现（带原话证据）</h2>${renderDimEvidenceItems(sc)}</div>`;
-}
 
 /* ===== 值得保持的亮点（固定组件）—— 数据：strengths[] = { title, ts?, quote?, note } ===== */
 function renderHighlightItems(sc) {
@@ -248,9 +245,12 @@ function renderImprovementCards(sc, selfView) {
   return cards || '<div class="card empty">本次无登记改进项</div>';
 }
 
-/* ===== 评委版（单人） ===== */
+/* ===== 评委版（单人）
+   结构（定稿，勿改）：五维评分（评分卡 + 门槛判定 + 潜质评级）→ 整体评价 → 扣分明细（含证据）→ 评分亮点（佐证高分维度）
+   评委版与本人版结构不同：本人版是成长向（逐维度表现/亮点/改进/自查），评委版是证据向（扣分明细表 + 高分佐证） ===== */
 function renderJudgeBody(e, sess) {
-  const s = e.submission, sc = e.score || {}, p = e.person;
+  const s = e.submission, sc = e.score || {}, p = e.person, dims = sc.dims || {};
+  const dimNames = [["学生缘",0],["逻辑性",0],["思维品质",0],["能量人格魅力",0],["板书",1]];
   const overallParas = String(sc.overall || "").split(/\n+|(?<=。)/).map(t => t.trim()).filter(Boolean);
   const overallHtml = overallParas.map((t, i) => {
     const m = t.match(/^([^：。]{2,12}：)/);
@@ -258,25 +258,40 @@ function renderJudgeBody(e, sess) {
     const rest = m ? t.slice(m[1].length) : t;
     return '<p style="margin:' + (i ? 10 : 0) + 'px 0 0;' + (i === 0 ? "font-weight:600" : "") + '">' + lead + esc(rest) + "</p>";
   }).join("");
+  const gate = sc.gate || {};
+  const gateBox = sc.dataInsufficient
+    ? `<div class="verdict v-fail">⚠ <b>数据不足，无法完整评分</b> —— ${esc(sc.insufficientNote||"")}</div>`
+    : `<div class="verdict ${gate.pass ? "v-pot" : "v-fail"}">${gate.pass ? "✅ <b>门槛判定：进入排名</b>" : "⚠ <b>门槛判定：不进入排名</b>"} —— ${esc(gate.reason||"")}${gate.zeroFlags ? "；<b>触发 0 分项，建议学科主评委复核</b>" : ""}</div>`;
+  const potBox = sc.potential ? `<div class="verdict v-pot">★ <b>潜质评级：${esc(sc.potential.rating)}</b>${sc.potential.signals ? " —— " + sc.potential.signals.map(esc).join("；") : ""}</div>` : "";
   const partial =(sc.partialFindings||[]).map(f => `<div class="quote"><span class="ts">${esc(f.ts)}</span> ${esc(f.quote)}<br><span class="muted">▸ ${esc(f.note)}</span></div>`).join("");
+  const dedRows = (sc.deductions || []).map(d => `<tr><td>${esc(d.dim)}</td><td class="num">${esc(d.pts)}</td>
+    <td><b>${esc(d.reason)}</b>${d.note?`<br><span class="muted">${esc(d.note)}</span>`:""}<br>
+    <span class="ts">${esc(d.ts)}</span> <span class="muted">"${esc(d.quote)}"</span></td></tr>`).join("");
+  const eviOf = n => (dims[n] && dims[n].evidence || []).map(e => `<div class="quote"><span class="ts">${esc(e.ts)}</span> ${esc(e.quote)}<br><span class="muted">▸ ${esc(e.note)}</span></div>`).join("");
+  const flagsOf = n => (dims[n] && dims[n].flags || []).map(f => `<span class="tag t-red" style="margin:2px 4px 2px 0">${esc(f)}</span>`).join("");
   const consRows = (sc.aiJudgeConsistency || []).map(c => `<tr><td>${esc(c.judge)}：${esc(c.theirView)}</td><td>${esc(c.aiView)}</td><td>${c.match ? "✅ 一致" : "⚠ 分歧"}</td></tr>`).join("");
+  // 评分亮点：优先用登记的亮点（带提炼标题）；没登记则展示四个维度的得分证据
+  const strengthHtml = (sc.strengths || []).filter(q => q && q.quote).map(q => `<div class="quote">${q.title ? `<b>${esc(q.title)}</b><br>` : ""}<span class="ts">${esc(q.ts)}</span> ${esc(q.quote)}${q.note ? `<br><span class="muted">▸ ${esc(q.note)}</span>` : ""}</div>`).join("") ||
+    dimNames.slice(0,4).map(([n]) => eviOf(n)).join("") || '<div class="muted">本次暂无突出亮点记录</div>';
 
   return `
   <h2 class="sec">评课报告（评委版）</h2>
   <div class="card">
     <div><b style="font-size:16px">${esc(p.name)}</b> · ${esc(p.subject)} · 讲题：${esc(s.topic)} · ${esc(s.form)} · 约${s.durationMin}分钟</div>
-    <div class="muted">${esc(sess.date)} 讲题课 · ${replayLink(s)}</div>
+    <div class="muted">${esc(sess.date)} 讲题课 · ${replayLink(s, "打开本课回放对照核对")}</div>
   </div>
   <div class="card">
-    <h2 class="sec" style="margin-top:0">评分</h2>
-    ${renderScoreCards(sc)}
+    <h2 class="sec" style="margin-top:0">五维评分</h2>
+    ${renderScoreCards(sc, { pot: false })}
+    ${gateBox}${potBox}
   </div>
   ${sc.dataInsufficient ? `<div class="card"><h2 class="sec" style="margin-top:0">可评部分（片段证据）</h2>${partial}</div>` : `
   <div class="card"><h2 class="sec" style="margin-top:0">整体评价</h2><div style="font-size:14px">${overallHtml}</div></div>
-  ${renderDimEvidence(sc)}
-  <div class="card"><h2 class="sec dd-head" style="margin-top:0">值得保持的亮点</h2>${renderHighlightItems(sc)}</div>
-  <h2 class="sec">本次重点改进</h2>
-  ${renderImprovementCards(sc, false)}
+  <div class="card"><h2 class="sec" style="margin-top:0">扣分明细（含证据）</h2>
+    <table><tr><th style="width:90px">维度</th><th style="width:52px">扣分</th><th>原因与证据</th></tr>${dedRows || '<tr><td colspan="3" class="muted">无重大扣分</td></tr>'}</table></div>
+  <div class="card"><h2 class="sec" style="margin-top:0">评分亮点（佐证高分维度）</h2>${strengthHtml}
+    ${dimNames.slice(0,4).map(([n]) => flagsOf(n) ? `<div style="margin-top:8px"><b style="font-size:13px">${esc(n)} 红旗：</b>${flagsOf(n)}</div>` : "").join("")}
+  </div>
   ${consRows ? `<div class="card"><h2 class="sec" style="margin-top:0">AI 与人类评委一致性核对</h2><table><tr><th>评委判断</th><th>AI 判断</th><th>一致性</th></tr>${consRows}</table></div>` : ""}
   `}
   <div class="muted">报告由联席评课 AI 生成 · 所有分数与证据均可对照回放核验</div>`;
