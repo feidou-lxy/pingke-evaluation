@@ -54,7 +54,7 @@ def check_evidence_list(items, where, errs, min_len=0):
     return good
 
 
-def check_score(score, where, errs, need_improvements):
+def check_score(score, where, errs, need_improvements, need_strengths=True):
     if not isinstance(score, dict):
         errs.append("%s 缺评分对象 score" % where)
         return
@@ -93,11 +93,12 @@ def check_score(score, where, errs, need_improvements):
     if not nonempty(score.get("overall")) or len(score.get("overall", "")) < 20:
         errs.append("%s.overall 缺失或过短（整体评价，首句必须是结论句，以「。」结尾）" % where)
 
-    strengths = score.get("strengths")
-    if not isinstance(strengths, list) or len(strengths) == 0:
-        errs.append("%s.strengths 至少 1 条（做得好的原话证据）" % where)
-    else:
-        check_evidence_list(strengths, where + ".strengths", errs, min_len=1)
+    if need_strengths:
+        strengths = score.get("strengths")
+        if not isinstance(strengths, list) or len(strengths) == 0:
+            errs.append("%s.strengths 至少 1 条（做得好的原话证据）" % where)
+        else:
+            check_evidence_list(strengths, where + ".strengths", errs, min_len=1)
 
     ded = score.get("deductions")
     if ded is None:
@@ -113,6 +114,9 @@ def check_score(score, where, errs, need_improvements):
             for k in ["dim", "reason", "ts", "quote"]:
                 if not nonempty(x.get(k)):
                     errs.append("%s 缺 %s" % (w, k))
+            # 失分按 dim 归入对应维度栏；维度名写错会导致该条在报告里消失，所以必须是标准名
+            if nonempty(x.get("dim")) and x["dim"] not in D4 + ["板书"]:
+                errs.append("%s.dim 必须是 %s 之一（要写标准维度名，失分才会显示在对应维度下）" % (w, " / ".join(D4 + ["板书"])))
             pts = x.get("pts")
             # 「扣分」写 4 或 -4 都收，统一成绝对值；其余一律视为不合法
             try:
@@ -171,7 +175,7 @@ def validate(data, kind):
         for i, e in enumerate(entries):
             w = "entries[%d]" % i
             check_entry_common(e, w, errs)
-            check_score((e or {}).get("score"), w + ".score", errs, need_improvements=False)
+            check_score((e or {}).get("score"), w + ".score", errs, need_improvements=False, need_strengths=False)
     else:
         check_entry_common(data, "根节点", errs)
         check_session_date(data.get("session"), "session", errs)
