@@ -54,19 +54,30 @@ python3 <本技能目录>/scripts/fetch_video.py "<lessonKey或完整链接>" [-
 
 ### 5. 评分
 
-**严格按 `references/评课Prompt-v1.md` 执行**——四维 10 分制（学生缘/逻辑性/思维品质/能量人格魅力，6 分及格，任一 <6 不进排名）+ 板书参考维度 + 红旗清单 + 潜质评级，输出结构化 JSON（dims/gate/potential/overall/deductions/improvements/strengths）。校准锚点都在 Prompt 里（含秦家豪压线案例）。
+**严格按 `references/评课Prompt-v1.md` 执行**——四维 10 分制（学生缘/逻辑性/思维品质/能量人格魅力，6 分及格，任一 <6 不进排名）+ 板书参考维度 + 红旗清单 + 潜质评级。
+
+评分结果必须写成一个 **JSON 文件**（如 `score.json`），字段与 `references/评分数据示例.json` **完全一致、一个不省**。几条硬要求：
+
+- 四大维度**每个都要有至少 1 条证据**（时间戳 + 转写原话），无证据不给分
+- `strengths`（做得好的）、`deductions`（扣分明细）必须填；本人版还必须有 `improvements`（每项写清 怎么改、怎么算改好了）
+- `overall` 首句是结论句
+- `gate`（门槛判定）可以不写——脚本会按分数自动判定，写了也会以分数为准
+- 板书从音频评估不了时：`板书.score` 填 0，报告会显示"音频无法评估"
 
 评分标准速查（追问"标准是什么"时用 `references/评课标准-清晰版.md` 回答）。
 
-### 6. 生成报告
+### 6. 生成报告（只能用脚本，禁止手写 HTML）
 
-1. 复制 `assets/report-template.html`（自带样式与渲染脚本，单文件零依赖）
-2. 把 `__DATA_START__` 与 `__DATA_END__` 两个注释标记**之间的整块对象**替换为评分 JSON（用 python 正则替换，不要手工拼 HTML）
-3. DATA 结构（详见 `references/报告产出规范.md`）：
-   - 单人版：`{kind, person, session, submission, score}`
-   - 主讲版：`{kind:"lead", session, entries:[{person, submission, score, history?}]}`
-4. 存盘命名：`评课报告-{姓名}-{日期}.html`（本人版）/ `-评委版.html` / `主讲版-{日期}.html`
-5. `present_files` 打开报告，**先在对话里给 3 行摘要**（判定+四维分数+一句话结论），再说"报告已打开，想看扣分细节可以问我"
+```bash
+python3 <本技能目录>/scripts/build_report.py --kind <self|judge|lead> --data <评分JSON> --out <报告文件名.html>
+```
+
+- **报告的结构、章节顺序、样式 100% 来自模板**，由脚本生成。禁止自己写/拼/改报告的 HTML 和 CSS，禁止增删章节或调整顺序，禁止绕过脚本直接输出一份"报告"。每个人跑出来的报告必须长得一模一样。
+- 本人版与评委版用**同一份评分 JSON**，只是 `--kind` 不同；主讲版用 `{session, entries:[…]}` 结构（每人一个 entry）。
+- 脚本会先校验数据：缺字段、缺证据、判定与分数不一致时会**逐条列出问题并拒绝生成**——按提示补齐 JSON 后重跑，直到输出 `"ok": true`。
+- 存盘命名：`评课报告-{姓名}-{日期}.html`（本人版）/ `评课报告-{姓名}-{日期}-评委版.html` / `评课报告-主讲版-{日期}.html`
+- `present_files` 打开报告，**先在对话里给 3 行摘要**（是否通过评分线+四维分数+一句话结论），再说"报告已打开，想看扣分细节可以问我"
+- 用户发来的是**本地视频文件**（没有回放链接）：`lessonKey` 留空，`submission.videoName` 填文件名，报告里会显示"本地视频"而不是坏链接
 
 ## 成长档案（同名人再次提交）
 
@@ -90,3 +101,4 @@ python3 <本技能目录>/scripts/fetch_video.py "<lessonKey或完整链接>" [-
 2. 本人版**不出现排名、他人分数**；未达标表述不渲染挫败但也不粉饰（潜质评级要真实）
 3. 所有分数必须有证据支撑（转写原话+时间戳），无证据不扣分
 4. 报告中视频回放链接还原为 `https://live.eeo.cn/pc.html?lessonKey=…`（模板已自动处理）
+5. **报告结构固定**：只能用 `scripts/build_report.py` 生成报告，不许手写或改动报告 HTML/CSS、不许增删章节。校验不通过就补数据，不要绕过

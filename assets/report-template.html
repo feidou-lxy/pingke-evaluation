@@ -17,6 +17,7 @@
   td { padding:8px 10px; border:1px solid var(--line); vertical-align:top; }
   .tag { display:inline-block; font-size:12px; padding:1px 10px; border-radius:10px; white-space:nowrap; }
   .t-red { background:#fdeaea; color:var(--red); } .t-green { background:#e6f6ec; color:var(--green); }
+  .t-amber { background:#fdf3e0; color:var(--amber); } .t-gray { background:#eef0f3; color:var(--mut); }
   .bar-row { display:flex; align-items:center; margin:7px 0; }
   .bar-label { width:110px; font-size:13.5px; font-weight:600; }
   .bar-track { flex:1; height:22px; background:#eef0f3; border-radius:4px; position:relative; max-width:420px; }
@@ -58,6 +59,25 @@
   .row-total { font-size:13.5px; }
   .row-bot { font-size:13px; color:#333; margin-top:8px; padding-top:8px; border-top:1px dashed var(--line); line-height:1.8; }
   .go-report { display:inline-block; background:var(--blue); color:#fff; border-radius:7px; padding:4px 14px; font-size:12.5px; white-space:nowrap; }
+
+  /* ===== 评分卡（固定组件：所有单人报告统一使用） ===== */
+  .sc { border-radius:12px; padding:20px 24px; margin:14px 0; }
+  .sc-pass { background:#f1faf4; border:1px solid #bfe6cd; }
+  .sc-fail { background:#fdf3f1; border:1px solid #f0c8c1; }
+  .sc-na { background:#f4f7fc; border:1px solid #d5deea; }
+  .sc-title { font-size:18px; font-weight:800; }
+  .sc-pass .sc-title { color:var(--green); } .sc-fail .sc-title { color:var(--red); } .sc-na .sc-title { color:var(--ink); }
+  .sc-sub { font-size:13.5px; color:#444; margin:4px 0 14px; }
+  .sc-cards { display:flex; gap:12px; flex-wrap:wrap; }
+  .sc-card { background:#fff; border:1px solid var(--line); border-radius:10px; min-width:118px; flex:1; text-align:center; padding:14px 10px; }
+  .sc-card.fail { border-color:#f0c8c1; }
+  .sc-label { font-size:13px; color:#444; }
+  .sc-num { font-size:30px; font-weight:800; line-height:1.25; }
+  .sc-num.ok { color:var(--green); } .sc-num.bad { color:var(--red); }
+  .sc-total { background:#1a1a2e; border-color:#1a1a2e; }
+  .sc-total .sc-label { color:#fff; } .sc-total .sc-num { color:#fff; }
+  .sc-foot { margin-top:14px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; font-size:12.5px; color:var(--mut); }
+  .sc-pill { display:inline-block; border-radius:14px; padding:2px 14px; font-size:12.5px; font-weight:600; background:#eaf8ef; border:1px solid #8fd4a8; color:var(--green); }
 </style>
 </head>
 <body>
@@ -107,11 +127,54 @@ function scoreBar(label, score, isRef) {
     <div class="bar-track"><div class="bar-fill ${cls}" style="width:${w}%">${score}</div>${gate}</div></div>`;
 }
 
+/* ===== 回放链接（有 lessonKey 给链接；本地视频给说明，不出空链接） ===== */
+function replayLink(s) {
+  const k = s && s.lessonKey;
+  if (k) return `<a class="rlink" target="_blank" href="https://live.eeo.cn/pc.html?lessonKey=${esc(k)}">▶ 打开本课回放</a>`;
+  return `<span>本地视频${s && s.videoName ? "：" + esc(s.videoName) : ""}（无在线回放链接）</span>`;
+}
+
+/* ===== 评分卡（固定组件：本人版 / 评委版 / 主讲版内个人报告 全部用这一个） =====
+   样式固定：标题（通过/未通过评分线）→ 说明行 → 四维卡片 + 四维总分 → 潜质评级胶囊 */
+function renderScoreCards(sc) {
+  sc = sc || {};
+  if (sc.dataInsufficient) {
+    return `<div class="sc sc-na"><div class="sc-title">⚠ 数据不足，无法完整评分</div><div class="sc-sub">${esc(sc.insufficientNote || "")}</div></div>`;
+  }
+  const d = sc.dims || {};
+  const D4 = [["学生缘","学生缘"],["逻辑性","逻辑性"],["思维品质","思维品质"],["能量人格魅力","能量·魅力"]];
+  const vals = D4.map(([k]) => (d[k] && typeof d[k].score === "number") ? d[k].score : null);
+  const pass = !!(sc.gate && sc.gate.pass);
+  const total = vals.reduce((a, v) => a + (v || 0), 0);
+  const low = D4.filter(([k], i) => vals[i] != null && vals[i] < 6).map(([k]) => k);
+  const row = vals.map(v => v == null ? "—" : v).join(" / ");
+  const sub = pass
+    ? `四维 ${row}，全部 ≥6 及格线（6 分及格，总分 ${total}/40），本堂课通过评分线`
+    : `四维 ${row}，${low.length ? low.join("、") + " 低于及格线" : "存在未评分维度"}（6 分及格，总分 ${total}/40），本堂课未通过评分线`;
+  const cards = D4.map(([k, label], i) => {
+    const v = vals[i];
+    const cls = "sc-card" + (v != null && v < 6 ? " fail" : "");
+    const numCls = v == null ? "" : (v >= 6 ? " ok" : " bad");
+    return `<div class="${cls}"><div class="sc-label">${esc(label)}</div><div class="sc-num${numCls}">${v == null ? "—" : v}</div></div>`;
+  }).join("");
+  const pot = sc.potential && sc.potential.rating ? `<span class="sc-pill">潜质评级：${esc(sc.potential.rating)}</span>` : "";
+  const bw = d["板书"];
+  const board = (bw && typeof bw.score === "number" && bw.score > 0)
+    ? `板书（参考维度）${bw.score} 分`
+    : "板书：音频无法评估，需人工看画面";
+  const zero = sc.gate && sc.gate.zeroFlags ? "<b style='color:var(--red)'>触发 0 分项，建议学科主评委复核</b>" : "";
+  return `<div class="sc ${pass ? "sc-pass" : "sc-fail"}">
+    <div class="sc-title">${pass ? "✅" : "⚠️"} 本堂课${pass ? "通过" : "未通过"}评分线</div>
+    <div class="sc-sub">${esc(sub)}</div>
+    <div class="sc-cards">${cards}<div class="sc-card sc-total"><div class="sc-label">四维总分</div><div class="sc-num">${total}</div></div></div>
+    <div class="sc-foot">${pot}${pot ? "<span>·</span>" : ""}<span>${board}</span>${zero ? "<span>·</span>" + zero : ""}</div>
+  </div>`;
+}
+
 /* ===== 评委版（单人） ===== */
 function renderJudgeBody(e, sess) {
   const s = e.submission, sc = e.score || {}, p = e.person, dims = sc.dims || {};
   const dimNames = [["学生缘",0],["逻辑性",0],["思维品质",0],["能量人格魅力",0],["板书",1]];
-  const bars = dimNames.map(([n, ref]) => dims[n] ? scoreBar(n, dims[n].score, !!ref) : "").join("");
   const overallParas = String(sc.overall || "").split(/\n+|(?<=。)/).map(t => t.trim()).filter(Boolean);
   const overallHtml = overallParas.map((t, i) => {
     const m = t.match(/^([^：。]{2,12}：)/);
@@ -119,12 +182,7 @@ function renderJudgeBody(e, sess) {
     const rest = m ? t.slice(m[1].length) : t;
     return '<p style="margin:' + (i ? 10 : 0) + 'px 0 0;' + (i === 0 ? "font-weight:600" : "") + '">' + lead + esc(rest) + "</p>";
   }).join("");
-  const gate = sc.gate || {};
-  const gateBox = sc.dataInsufficient
-    ? `<div class="verdict v-fail">⚠ <b>数据不足，无法完整评分</b> —— ${esc(sc.insufficientNote||"")}</div>`
-    : `<div class="verdict ${gate.pass ? "v-pot" : "v-fail"}">${gate.pass ? "✅ <b>门槛判定：进入排名</b>" : "⚠ <b>门槛判定：不进入排名</b>"} —— ${esc(gate.reason||"")}${gate.zeroFlags ? "；<b>触发 0 分项，建议学科主评委复核</b>" : ""}</div>`;
-  const potBox = sc.potential ? `<div class="verdict v-pot">★ <b>潜质评级：${esc(sc.potential.rating)}</b>${sc.potential.signals ? " —— " + sc.potential.signals.map(esc).join("；") : ""}</div>` : "";
-  const partial = (sc.partialFindings||[]).map(f => `<div class="quote"><span class="ts">${esc(f.ts)}</span> ${esc(f.quote)}<br><span class="muted">▸ ${esc(f.note)}</span></div>`).join("");
+  const partial =(sc.partialFindings||[]).map(f => `<div class="quote"><span class="ts">${esc(f.ts)}</span> ${esc(f.quote)}<br><span class="muted">▸ ${esc(f.note)}</span></div>`).join("");
   const dedRows = (sc.deductions || []).map(d => `<tr><td>${esc(d.dim)}</td><td class="num">${esc(d.pts)}</td>
     <td><b>${esc(d.reason)}</b>${d.note?`<br><span class="muted">${esc(d.note)}</span>`:""}<br>
     <span class="ts">${esc(d.ts)}</span> <span class="muted">"${esc(d.quote)}"</span></td></tr>`).join("");
@@ -138,12 +196,11 @@ function renderJudgeBody(e, sess) {
   <h2 class="sec">评课报告（评委版）</h2>
   <div class="card">
     <div><b style="font-size:16px">${esc(p.name)}</b> · ${esc(p.subject)} · 讲题：${esc(s.topic)} · ${esc(s.form)} · 约${s.durationMin}分钟</div>
-    <div class="muted">${esc(sess.date)} 讲题课 · <a class="rlink" target="_blank" href="https://live.eeo.cn/pc.html?lessonKey=${esc(s.lessonKey)}">▶ 打开本课回放对照核对</a></div>
+    <div class="muted">${esc(sess.date)} 讲题课 · ${replayLink(s)}</div>
   </div>
   <div class="card">
-    <h2 class="sec" style="margin-top:0">五维评分</h2>
-    ${bars}<div class="gate-note">▎红线 = 6 分及格线（四大维度任一 &lt; 6 不进排名；板书为参考维度）</div>
-    ${gateBox}${potBox}
+    <h2 class="sec" style="margin-top:0">评分</h2>
+    ${renderScoreCards(sc)}
   </div>
   ${sc.dataInsufficient ? `<div class="card"><h2 class="sec" style="margin-top:0">可评部分（片段证据）</h2>${partial}</div>` : `
   <div class="card"><h2 class="sec" style="margin-top:0">整体评价</h2><div style="font-size:14px">${overallHtml}</div></div>
@@ -176,17 +233,16 @@ function renderSelfBody(e, sess) {
     <span class="ts">${esc(f.evidence.ts)}</span> ${esc(f.evidence.quote)}<br><span class="muted">${esc(f.note||"")}</span></div>`).join("");
   const checklist = (sc.checklist || ["方法口径与主讲讲义核对","卡点处停顿确认（难处，非机械）","收尾归因：为什么这方法好用","结尾迁移作业"]).map(c => `<li>${esc(c)}</li>`).join("");
   const reviewPts = (sc.reviewPoints || ["对照标杆回放：江亚一小段收尾的归因方式"]).map(r => `<div>▶ ${esc(r)}</div>`).join("");
-  const gate = sc.gate || {};
-  const head = sc.dataInsufficient
-    ? `<div class="card" style="background:#f4f7fc"><div style="font-size:14px"><b>本次视频数据不完整</b>（${esc(sc.insufficientNote||"").slice(0,60)}…），暂不评分——补交完整回放后会生成完整反馈。</div></div>`
-    : `<div class="card" style="background:#f4faf6;border-color:#cde9d6">
-      <div style="font-weight:700;font-size:14.5px;margin-bottom:6px">${gate.pass ? "✅ 本次进入排名——保持住。" : (sc.potential && sc.potential.rating === "高" ? "先说结论：你的课堂状态是这批联席里最好的之一，问题出在具体几处『口径』，一周期内就能修好。" : "本次未达标，重点看下面的改进项——每项都有明确的验证标准。")}</div>
-      <div style="font-size:13.5px">${Object.entries(dims).filter(([n])=>n!=="板书").map(([n,d])=>`${esc(n)} <span class="pill ${d.score>=6?'p-blue':'p-red'}">${d.score} / 10</span>`).join(" · ")}${dims["板书"]?` · 板书 <span class="pill p-gray">${dims["板书"].score}（参考）</span>`:""}</div>
-    </div>`;
+  const first = String(sc.overall || "").split(/(?<=。)/)[0] || "";
+  const head = renderScoreCards(sc);
+  const lead = (!sc.dataInsufficient && first)
+    ? `<div class="card"><div style="font-size:14.5px"><b>一句话结论：</b>${esc(first)}</div></div>`
+    : "";
   return `
   <h2 class="sec">你的评课反馈 · ${esc(p.name)}</h2>
-  <div class="muted">${esc(sess.date)} · 本报告基于你的讲题视频逐句分析生成，所有评价都能回放核对 · <a class="rlink" target="_blank" href="https://live.eeo.cn/pc.html?lessonKey=${esc(s.lessonKey)}">▶ 打开本课回放</a></div>
+  <div class="muted">${esc(sess.date)} · 本报告基于你的讲题视频逐句分析生成，所有评价都能回放核对 · ${replayLink(s)}</div>
   ${head}
+  ${lead}
   <h2 class="sec">一、你做得好的（别怀疑，继续做）</h2>
   <div class="card" style="background:#f4faf6;border-color:#cde9d4">${goodHtml}
     ${sc.potential && sc.potential.signals && sc.potential.signals.length ? `<div class="muted" style="margin-top:6px">潜质信号：${sc.potential.signals.map(esc).join("；")}</div>` : ""}</div>
@@ -202,6 +258,54 @@ function renderSelfBody(e, sess) {
     <div style="font-size:13.5px;margin-top:4px">${(sc.improvements||[]).length ? `你的改进项已登记。下次讲课视频提交后，AI 会优先检测这些项是否复发，并在你下次报告里给出「已改善 / 未变化 / 恶化」对比。改好了，这条就从清单里消掉。` : "本次无登记改进项。"}</div>
   </div>
   ${sc.encourage ? `<div class="encourage">最后送你一句评委的原话——<br>${esc(sc.encourage)}</div>` : ""}`;
+}
+
+/* ===== 成长档案版（跨场次：分数走势 + 改进项追踪 + 每次参评卡片） ===== */
+function renderArchiveBody() {
+  const p = DATA.person || {};
+  const S = DATA.sessions || [];
+  const D4 = ["学生缘","逻辑性","思维品质","能量人格魅力"];
+  const allImpr = DATA.improvements || [];   // [{title, track:{日期:状态}, note, current}]
+
+  const sum4 = x => D4.reduce((a, n) => a + (x.dims && x.dims[n] != null ? x.dims[n] : 0), 0);
+  const pill = v => v == null ? "—" : `<span class="pill ${v >= 6 ? "p-blue" : "p-red"}">${v}</span>`;
+  const pillGray = v => v == null ? "—" : `<span class="pill p-gray">${v}</span>`;
+
+  const trendRows = D4.concat(["板书"]).map(n => `<tr><td><b>${esc(n)}</b>${n === "板书" ? ' <span class="muted">（参考）</span>' : ""}</td>${S.map(x => `<td>${n === "板书" ? pillGray(x.dims && x.dims[n]) : pill(x.dims && x.dims[n])}</td>`).join("")}<td class="muted">${esc((DATA.dimTrend && DATA.dimTrend[n]) || "")}</td></tr>`).join("");
+  const verdictRow = `<tr><td><b>判定</b></td>${S.map(x => `<td>${x.pass ? '<span class="tag t-green">进排名</span>' : '<span class="tag t-red">未达标</span>'}</td>`).join("")}<td class="muted">${esc((DATA.dimTrend && DATA.dimTrend.verdict) || "")}</td></tr>`;
+  const totalRow = `<tr><td><b>四维总分</b></td>${S.map(x => `<td class="num">${sum4(x)}</td>`).join("")}<td></td></tr>`;
+
+  const STATUS_TAG = {
+    "已改善": "t-green", "已销项": "t-green", "未变化": "t-gray", "恶化": "t-red", "新登记": "t-amber", "首登": "t-amber"
+  };
+  const trackRows = allImpr.map(it => `<tr><td style="min-width:170px"><b>${esc(it.title)}</b></td>${S.map(x => {const st = (it.track || {})[x.date]; return `<td style="white-space:nowrap">${st ? `<span class="tag ${STATUS_TAG[st] || "t-gray"}">${esc(st)}</span>` : "—"}</td>`;}).join("")}<td>${it.current ? `<span class="tag ${STATUS_TAG[it.current] || "t-gray"}">${esc(it.current)}</span>${it.note ? `<br><span class="muted">${esc(it.note)}</span>` : ""}` : '<span class="muted">已清零</span>'}</td></tr>`).join("");
+
+  const cards = S.map(x => `
+    <div class="card">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <b style="font-size:15px">${esc(x.date)}</b>
+        <span class="muted">${esc(x.topic)} · ${esc(x.form || "")} ${x.durationMin || ""}分钟</span>
+        ${x.pass ? '<span class="tag t-green">进排名</span>' : '<span class="tag t-red">未达标</span>'}
+        <span class="muted">潜质 · ${esc(x.potential || "—")}</span>
+        <span style="margin-left:auto">${D4.map(n => pill(x.dims && x.dims[n])).join(" ")}${x.dims && x.dims["板书"] != null ? " " + pillGray(x.dims["板书"]) : ""}</span>
+      </div>
+      ${x.overall ? `<div style="font-size:13.5px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)">${esc(x.overall)}</div>` : ""}
+    </div>`).join("");
+
+  return `
+  <h2 class="sec">成长档案 · ${esc(p.name)}</h2>
+  <div class="muted">${esc(p.subject || "")} · ${esc(p.group || "")} · 入组 ${esc(p.joined || "—")} · 已参评 ${S.length} 次</div>
+  <div class="card">
+    <h2 class="sec" style="margin-top:0">一、四维分数走势</h2>
+    <table><tr><th>维度</th>${S.map(x => `<th>${esc(x.date)}</th>`).join("")}<th>走势</th></tr>${trendRows}${verdictRow}${totalRow}</table>
+  </div>
+  <div class="card">
+    <h2 class="sec" style="margin-top:0">二、改进项追踪（登记 → 练习 → 销项）</h2>
+    <table><tr><th>改进项</th>${S.map(x => `<th>${esc(x.date)}</th>`).join("")}<th>现状</th></tr>${trackRows || '<tr><td colspan="99" class="muted">暂无登记改进项</td></tr>'}</table>
+  </div>
+  <h2 class="sec">三、每次参评记录</h2>
+  ${cards}
+  <div class="muted">档案由联席评课 AI 维护 · 每次讲题评分后自动更新</div>`;
 }
 
 /* ===== 主讲版（全课总览页 ⇄ 个人报告页，hash 路由切换） ===== */
@@ -235,7 +339,7 @@ function renderLeadBody() {
     const gate = (e.score && e.score.gate) || {};
     const pot = (e.score && e.score.potential) || {};
     const pills = D4.map(([n, s]) => d[n] ? `<span class="pill ${d[n].score >= 6 ? "p-blue" : "p-red"}">${s} ${d[n].score}</span>` : "").join(" ");
-    const bw = d["板书"] ? `<span class="pill p-gray">板书 ${d["板书"].score}</span>` : "";
+    const bw = (d["板书"] && d["板书"].score > 0) ? `<span class="pill p-gray">板书 ${d["板书"].score}</span>` : "";
     const first = String((e.score && e.score.overall) || "").split(/(?<=。)/)[0] || "";
     const hist = e.history
       ? `较上次：${esc(e.history.summary || "")}${(e.history.closed || []).map(t => ` <span class="tag t-green">已改善：${esc(t)}</span>`).join("")}`
@@ -273,7 +377,10 @@ function renderLeadBody() {
     const d = DATA;
     const app = document.getElementById("app");
     let title;
-    if (d.kind === "lead") {
+    if (d.kind === "archive") {
+      app.innerHTML = postProcess(renderArchiveBody());
+      title = "成长档案 · " + (d.person ? d.person.name : "");
+    } else if (d.kind === "lead") {
       app.innerHTML = '<div id="ov">' + renderLeadBody() + '</div><div id="rv" style="display:none"></div>';
       window.onhashchange = routeLead;
       routeLead();
