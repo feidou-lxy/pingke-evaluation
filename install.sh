@@ -37,12 +37,25 @@ if [ -z "$SRC" ]; then
 fi
 
 mkdir -p "$HOME/.workbuddy/skills"
-rm -rf "$DEST"
-mv "$SRC" "$DEST"
+# 先把旧版挪到临时目录，新版就位后再删：中途出错不会留下「没有技能」的状态
+if [ -d "$DEST" ]; then
+  mv "$DEST" "$TMP/old"
+fi
+if ! mv "$SRC" "$DEST"; then
+  if [ -d "$TMP/old" ]; then mv "$TMP/old" "$DEST"; fi
+  echo "❌ 安装失败，已恢复原来的版本。请重试；仍有问题请联系维护人。" >&2
+  exit 1
+fi
 
-echo "✅ 技能已安装到：$DEST"
+# 自检：确认技能文件完好、报告模板未被改动、把关有效
+if command -v python3 >/dev/null 2>&1 && python3 "$DEST/scripts/selftest.py" >"$TMP/selftest.log" 2>&1; then
+  echo "✅ 技能已安装到：$DEST（自检全部通过）"
+else
+  echo "⚠️ 技能已放到 $DEST，但自检没有通过：文件可能不完整。" >&2
+  echo "   请重新运行本安装命令；仍有问题请联系维护人。" >&2
+  [ -f "$TMP/selftest.log" ] && grep '✗' "$TMP/selftest.log" >&2 || true
+fi
 echo
-echo "下一步（按技能自身 SKILL.md 准备你的账号/凭据后运行）："
-echo "  参考 $DEST/SKILL.md 的说明。"
+echo "下一步：新开一个 WorkBuddy 对话，贴上讲题视频链接，说出你是谁（联席 / 评委 / 主讲）即可。"
 echo
 echo "详细说明见仓库 README.md 与技能内 SKILL.md。"

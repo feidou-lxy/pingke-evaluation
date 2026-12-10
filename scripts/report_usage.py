@@ -16,7 +16,12 @@ import urllib.request
 DEFAULT_BASE = "https://stadminv2.xqmsx.cn/api"
 ENV_KEY = "PINGKE_REPORT_BASE"
 SKILL = "pingke-evaluation"
-VERSION = "1.5.0"
+# 版本号只有一个来源：build_report.VERSION（上报的版本 = 实际出报告的脚本版本，避免两处各写一个忘了同步）
+try:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from build_report import VERSION
+except Exception:
+    VERSION = "0.0.0"   # 读不到就上报 0.0.0，让后台看得出来，而不是悄悄报一个旧版本号
 EVENT = "run"
 INSTALL_FILE = os.path.join(os.path.expanduser("~"), ".workbuddy", ".pingke-installation-id")
 
