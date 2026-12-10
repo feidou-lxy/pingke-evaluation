@@ -93,12 +93,23 @@ def check_score(score, where, errs, need_improvements, need_strengths=True):
     if not nonempty(score.get("overall")) or len(score.get("overall", "")) < 20:
         errs.append("%s.overall 缺失或过短（整体评价，首句必须是结论句，以「。」结尾）" % where)
 
-    if need_strengths:
-        strengths = score.get("strengths")
-        if not isinstance(strengths, list) or len(strengths) == 0:
-            errs.append("%s.strengths 至少 1 条（做得好的原话证据）" % where)
-        else:
-            check_evidence_list(strengths, where + ".strengths", errs, min_len=1)
+    # 亮点：本人版/评委版必填；主讲版选填，但只要填了每条就必须有提炼标题（否则会显示成一排笼统的「亮点」）
+    strengths = score.get("strengths")
+    if strengths is None or (isinstance(strengths, list) and len(strengths) == 0):
+        if need_strengths:
+            errs.append("%s.strengths 至少 1 条（值得保持的亮点）" % where)
+    elif not isinstance(strengths, list):
+        errs.append("%s.strengths 必须是数组" % where)
+    else:
+        for i, x in enumerate(strengths):
+            w = "%s.strengths[%d]" % (where, i)
+            if not isinstance(x, dict):
+                errs.append("%s 必须是对象" % w)
+                continue
+            if not nonempty(x.get("title")):
+                errs.append("%s 缺 title（亮点的提炼标题，如「三层归因给辅助线，教怎么想到」）" % w)
+            if not nonempty(x.get("quote")) and not nonempty(x.get("note")):
+                errs.append("%s 至少要有 quote（原话）或 note（这句说明了什么）" % w)
 
     ded = score.get("deductions")
     if ded is None:
@@ -179,7 +190,9 @@ def validate(data, kind):
     else:
         check_entry_common(data, "根节点", errs)
         check_session_date(data.get("session"), "session", errs)
-        check_score(data.get("score"), "score", errs, need_improvements=(kind == "self"))
+        # 本人版、评委版都展示亮点和重点改进，所以两样都必须填；主讲版的个人报告同评委版
+        need = kind in ("self", "judge")
+        check_score(data.get("score"), "score", errs, need_improvements=need, need_strengths=need)
     return errs
 
 

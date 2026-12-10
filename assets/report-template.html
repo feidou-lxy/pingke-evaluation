@@ -94,6 +94,12 @@
   .dd-note { color:#333; }
   .dd-mark { font-weight:700; margin-right:4px; }
   .dd-pts { margin-left:8px; font-weight:700; white-space:nowrap; }
+
+  /* ===== 值得保持的亮点（固定组件：加粗标题 + 证据行，条目间虚线分隔） ===== */
+  .hl-item { padding:12px 0; border-top:1px dashed #dfe4ec; }
+  .hl-item:first-child { border-top:none; padding-top:2px; }
+  .hl-title { font-weight:700; font-size:15px; margin-bottom:2px; color:var(--ink); }
+  .hl-line { font-size:14px; color:#333; line-height:1.75; }
 </style>
 </head>
 <body>
@@ -213,6 +219,31 @@ function renderDimEvidence(sc) {
   return `<div class="card"><h2 class="sec dd-head" style="margin-top:0">逐维度表现（带原话证据）</h2>${blocks}</div>`;
 }
 
+/* ===== 值得保持的亮点（固定组件）—— 数据：strengths[] = { title, ts?, quote?, note } ===== */
+function renderHighlightItems(sc) {
+  const items = (sc && sc.strengths || []).filter(x => x && (x.title || x.quote)).map(x => {
+    const parts = [];
+    if (x.ts) parts.push(`<span class="ts">${esc(x.ts)}</span>`);
+    if (x.quote) parts.push(`“${esc(x.quote)}”`);
+    if (x.note) parts.push(esc(x.note));
+    return `<div class="hl-item"><div class="hl-title">${esc(x.title || "亮点")}</div>${parts.length ? `<div class="hl-line">${parts.join(" ")}</div>` : ""}</div>`;
+  }).join("");
+  return items || '<div class="muted">本次未登记亮点</div>';
+}
+
+/* ===== 本次重点改进（固定组件）—— 数据：improvements[] = { title, me, best, how, verify } ===== */
+function renderImprovementCards(sc, selfView) {
+  const cards = ((sc && sc.improvements) || []).map(f => `
+    <div class="card" style="background:#fffdf7;border-color:#f0e3c0">
+      <div style="font-weight:700;font-size:14.5px;margin-bottom:6px">${esc(f.title)}</div>
+      ${f.me ? `<div class="vs"><div class="vs-me"><div class="vs-label">${selfView ? "你这次的做法" : "这次的做法"}</div>${esc(f.me)}</div>
+      <div class="vs-best"><div class="vs-label">标杆 / 标准做法</div>${esc(f.best||"")}</div></div>` : ""}
+      <div class="fix-step"><b>怎么改：</b>${esc(f.how||"")}</div>
+      <div class="fix-step"><b>怎么算改好了：</b>${esc(f.verify||"")}</div>
+    </div>`).join("");
+  return cards || '<div class="card empty">本次无登记改进项</div>';
+}
+
 /* ===== 评委版（单人） ===== */
 function renderJudgeBody(e, sess) {
   const s = e.submission, sc = e.score || {}, p = e.person;
@@ -239,6 +270,9 @@ function renderJudgeBody(e, sess) {
   ${sc.dataInsufficient ? `<div class="card"><h2 class="sec" style="margin-top:0">可评部分（片段证据）</h2>${partial}</div>` : `
   <div class="card"><h2 class="sec" style="margin-top:0">整体评价</h2><div style="font-size:14px">${overallHtml}</div></div>
   ${renderDimEvidence(sc)}
+  <div class="card"><h2 class="sec dd-head" style="margin-top:0">值得保持的亮点</h2>${renderHighlightItems(sc)}</div>
+  <h2 class="sec">本次重点改进</h2>
+  ${renderImprovementCards(sc, false)}
   ${consRows ? `<div class="card"><h2 class="sec" style="margin-top:0">AI 与人类评委一致性核对</h2><table><tr><th>评委判断</th><th>AI 判断</th><th>一致性</th></tr>${consRows}</table></div>` : ""}
   `}
   <div class="muted">报告由联席评课 AI 生成 · 所有分数与证据均可对照回放核验</div>`;
@@ -247,17 +281,6 @@ function renderJudgeBody(e, sess) {
 /* ===== 本人版（单人） ===== */
 function renderSelfBody(e, sess) {
   const s = e.submission, sc = e.score || {}, p = e.person, dims = sc.dims || {};
-  const fixCards = (sc.improvements || []).map(f => `
-    <div class="card" style="background:#fffdf7;border-color:#f0e3c0">
-      <div style="font-weight:700;font-size:14.5px;margin-bottom:6px">${esc(f.title)}</div>
-      ${f.me ? `<div class="vs"><div class="vs-me"><div class="vs-label">你这次的做法</div>${esc(f.me)}</div>
-      <div class="vs-best"><div class="vs-label">标杆 / 标准做法</div>${esc(f.best||"")}</div></div>` : ""}
-      <div class="fix-step"><b>怎么改：</b>${esc(f.how||"")}</div>
-      <div class="fix-step"><b>怎么算改好了：</b>${esc(f.verify||"")}</div>
-    </div>`).join("") || '<div class="empty">本次无登记改进项</div>';
-  const goodHtml = (sc.strengths || []).map(q => `<div class="quote"><span class="ts">${esc(q.ts)}</span> ${esc(q.quote)}</div>`).join("") ||
-    Object.entries(dims).filter(([n,d]) => d.score >= 8).map(([n,d]) => (d.evidence||[]).slice(0,1).map(e=>`<div class="quote"><span class="ts">${esc(e.ts)}</span> ${esc(e.quote)}</div>`).join("")).join("") ||
-    '<div class="muted">本次暂无突出亮点记录</div>';
   const donePri = (sc.priorImprovements || []).map(f => `
     <div class="quote" style="border-left-color:var(--green)"><b>✅ 已改善销项：${esc(f.title)}</b><br>
     <span class="ts">${esc(f.evidence.ts)}</span> ${esc(f.evidence.quote)}<br><span class="muted">${esc(f.note||"")}</span></div>`).join("");
@@ -273,12 +296,12 @@ function renderSelfBody(e, sess) {
   <div class="muted">${esc(sess.date)} · 本报告基于你的讲题视频逐句分析生成，所有评价都能回放核对 · ${replayLink(s)}</div>
   ${head}
   ${lead}
-  <h2 class="sec">一、你做得好的（别怀疑，继续做）</h2>
-  <div class="card" style="background:#f4faf6;border-color:#cde9d4">${goodHtml}
+  <h2 class="sec">一、值得保持的亮点（别怀疑，继续做）</h2>
+  <div class="card" style="background:#f4faf6;border-color:#cde9d4">${renderHighlightItems(sc)}
     ${sc.potential && sc.potential.signals && sc.potential.signals.length ? `<div class="muted" style="margin-top:6px">潜质信号：${sc.potential.signals.map(esc).join("；")}</div>` : ""}</div>
   ${donePri ? `<h2 class="sec">上次改进项销项 🎉</h2><div class="card">${donePri}</div>` : ""}
   <h2 class="sec">二、本次重点改进：就练这几项（其他先不管）</h2>
-  ${fixCards}
+  ${renderImprovementCards(sc, true)}
   <h2 class="sec">三、下次录课前自查清单</h2>
   <div class="card"><ul class="check">${checklist}</ul></div>
   <h2 class="sec">四、回看指引</h2>
