@@ -18,17 +18,33 @@ echo "📦 正在从 $REPO (分支 $BRANCH) 下载技能包…"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
+fail_download() {
+  echo "❌ 技能包下载失败（网络或 GitHub 暂时不可用）。" >&2
+  if [ -d "$DEST" ]; then
+    echo "   你电脑上已安装的版本没有被动过，可以继续用；请稍后重新运行本命令更新。" >&2
+  else
+    echo "   请检查网络后重新运行本命令。" >&2
+  fi
+  exit 1
+}
+
 TGZ="$TMP/$NAME.tgz"
+URL="$REPO/archive/refs/heads/$BRANCH.tar.gz"
 if command -v curl >/dev/null 2>&1; then
-  curl --http1.1 --retry 3 --retry-delay 2 -fsSL "$REPO/archive/refs/heads/$BRANCH.tar.gz" -o "$TGZ"
+  # GitHub 归档接口偶发瞬时 502 / 空响应：多试几次；curl 较新时任何错误都重试
+  RETRY=(--retry 6 --retry-delay 3)
+  if curl --help all 2>/dev/null | grep -q -- '--retry-all-errors'; then
+    RETRY+=(--retry-all-errors)
+  fi
+  curl --http1.1 "${RETRY[@]}" -fsSL "$URL" -o "$TGZ" || fail_download
 elif command -v wget >/dev/null 2>&1; then
-  wget -q -t 3 -T 30 -O "$TGZ" "$REPO/archive/refs/heads/$BRANCH.tar.gz"
+  wget -q -t 6 -T 30 -O "$TGZ" "$URL" || fail_download
 else
   echo "❌ 需要 curl 或 wget，请先安装其中之一。" >&2
   exit 1
 fi
-
-tar -xzf "$TGZ" -C "$TMP"
+[ -s "$TGZ" ] || fail_download
+tar -xzf "$TGZ" -C "$TMP" || { echo "❌ 技能包解压失败，请重新运行本命令。" >&2; exit 1; }
 # GitHub 归档顶层目录形如 <repo>-<branch>/
 SRC="$(find "$TMP" -maxdepth 1 -type d -name "${NAME}-*" | head -n1)"
 if [ -z "$SRC" ]; then
