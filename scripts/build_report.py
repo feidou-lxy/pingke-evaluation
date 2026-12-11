@@ -35,7 +35,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE = os.path.join(HERE, "..", "assets", "report-template.html")
-VERSION = "1.7.0"
+VERSION = "1.7.1"
 D4 = ["学生缘", "逻辑性", "思维品质", "能量人格魅力"]
 BOARD = "板书"
 RATINGS = ["高", "中", "待观察"]
@@ -393,8 +393,8 @@ def check_content_spec(score, where, errs):
     if isinstance(en, dict) and isinstance(en.get("score"), int):
         if en.get("confidence") not in VERIFIED:
             errs.append('%s.dims.能量人格魅力 必须写 confidence："高"（听过视频声音）或 "低"（只有转写文字）——重音、底气、感染力从文字判断不了' % where)
-        elif en["confidence"] == "低" and en["score"] > UNVERIFIED_CAP:
-            errs.append("%s.dims.能量人格魅力 没听声音（confidence 为「低」）却给了 %d 分：没听声音时这个维度最多 %d 分（文字能判断的部分——有没有推荐方法的劲头、结尾有没有肯定学生——照常评，但总分受限）。请人工听音后把 confidence 改成「高」再给高分" % (where, en["score"], UNVERIFIED_CAP))
+        elif en["confidence"] == "低" and en["score"] > UNHEARD_CAP:
+            errs.append("%s.dims.能量人格魅力 没听声音（confidence 为「低」）却给了 %d 分：没听声音时这个维度最多 %d 分（文字能判断的部分——有没有推荐方法的劲头、结尾有没有肯定学生——照常评，高分留给人工听音后给）。请人工听音后把 confidence 改成「高」再给 7 分以上" % (where, en["score"], UNHEARD_CAP))
 
     # —— 红旗清单：11 面标准红旗逐条表态，命中即封顶 ——
     check_red_flags(score, where, errs)
@@ -601,8 +601,8 @@ def normalize_gate(score):
     notes = []
     dims = score.get("dims") or {}
     en = dims.get("能量人格魅力")
-    if isinstance(en, dict) and en.get("confidence") == "低" and not gate["pass"]:
-        notes.append("能量仅凭转写文字判断、未听声音，按规则不超过 %d 分，待人工听音复核" % UNVERIFIED_CAP)
+    if isinstance(en, dict) and en.get("confidence") == "低":
+        notes.append("能量仅凭转写文字判断、未听声音，按规则不超过 %d 分，待人工听音复核" % UNHEARD_CAP)
     if notes:
         gate["reason"] = gate["reason"].rstrip("。；;") + "；" + "；".join(notes)
     score["gate"] = gate
@@ -632,7 +632,8 @@ Q_AT_END_RE = re.compile(r"[？?][”’」』\"']*$")
 Q_MIN_LEN = 8
 # 学生缘的客观封顶：全片学生先试 0 次、真提问不足 MIN_REAL_Q 次，说明学生从头到尾没有自己想 / 自己做的机会
 MIN_REAL_Q = 2
-UNVERIFIED_CAP = 5   # 没看画面（板书）/ 没听声音（能量）的维度，最多给 5 分：证据不足不得给高分
+UNVERIFIED_CAP = 5   # 没看画面的板书，最多给 5 分：证据不足不得给高分
+UNHEARD_CAP = 6      # 没听声音的能量，最多给 6 分（及格线）：文字能判断的部分照常评，声音部分留给人工听音复核
 
 
 def _median(xs):

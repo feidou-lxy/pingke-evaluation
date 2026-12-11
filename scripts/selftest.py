@@ -178,6 +178,7 @@ def main():
         expect_reject("红旗命中但维度分数超过上限 → 拒绝", lambda d: (d["score"]["dims"]["学生缘"].__setitem__("score", 7), fill("学生缘", 3)(d)), "超过上限")
         expect_reject("红旗清单说没命中、维度 flags 里却标了 → 拒绝", lambda d: next(x for x in d["score"]["redFlags"] if x["hit"]).__setitem__("hit", False), "两边要一致")
         expect_reject("没听声音却给能量高分 → 拒绝", lambda d: (d["score"]["dims"]["能量人格魅力"].__setitem__("score", 8), fill("能量人格魅力", 2)(d)), "没听声音")
+        expect_reject("没听声音给能量 7 分 → 拒绝（上限 6 分）", lambda d: (d["score"]["dims"]["能量人格魅力"].__setitem__("score", 7), fill("能量人格魅力", 3)(d)), "最多 6 分")
         expect_reject("能量不写依据字段 → 拒绝", lambda d: d["score"]["dims"]["能量人格魅力"].pop("confidence"), "必须写 confidence")
         expect_reject("没看画面却给板书高分 → 拒绝", lambda d: (d["score"]["dims"]["板书"].__setitem__("confidence", "低")), "没看画面")
 
