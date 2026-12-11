@@ -184,7 +184,7 @@ function renderScoreCards(sc, opts) {
   const pot = showPot && sc.potential && sc.potential.rating ? `<span class="sc-pill">潜质评级：${esc(sc.potential.rating)}</span>` : "";
   const bw = d["板书"];
   const board = (bw && typeof bw.score === "number" && bw.score > 0)
-    ? `板书（参考维度）${bw.score} 分`
+    ? `板书（参考维度）${bw.score} 分${bw.confidence === "高" ? "（已看画面）" : "（未看画面，按规则不超过 5 分）"}`
     : "板书：音频无法评估，需人工看画面";
   const zero = sc.gate && sc.gate.zeroFlags ? "<b style='color:var(--red)'>触发 0 分项，建议学科主评委复核</b>" : "";
   return `<div class="sc ${pass ? "sc-pass" : "sc-fail"}">

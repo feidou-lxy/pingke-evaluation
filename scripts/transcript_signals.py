@@ -6,6 +6,7 @@
 评分时，报告里出现的任何「次数 / 时长」类数字——暂停了几次、说了几次「对不对」、
 最长多久没有提问——都必须取自本脚本的输出，不得凭印象估、不得自己数。
 每个人用同一份转写稿跑出来的数字完全一样，写进报告的数字才一致。
+其中「学生先试次数」「真提问次数」「提问后停顿」是学生缘评分的硬依据（见 SKILL.md「防评高硬规则」）。
 
 用法：
   python3 transcript_signals.py <转写稿.txt> [<转写稿2.txt=标签> ...]
@@ -20,7 +21,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from build_report import Transcript, fmt_time  # noqa: E402  (同一目录，复用同一套行解析，口径一致)
+from build_report import Transcript, fmt_time, engagement  # noqa: E402  (同一目录，复用同一套行解析，口径一致)
 
 # 口头禅 / 互动指令词表：只统计这些固定写法，保证每个人口径一致
 TICS = {
@@ -88,6 +89,7 @@ def signals(tr):
     out["longest_no_question"] = max(longest, key=lambda x: x["sec"]) if longest else None
     out["verbal_tics"] = {k: _count(p, texts) for k, p in TICS.items()}
     out["interaction_cues"] = {k: _count(p, texts) for k, p in CUES.items()}
+    out["engagement"] = engagement(tr)
     return out
 
 
@@ -114,9 +116,11 @@ def main():
     out = signals(tr)
     tics = "、".join("%s×%d" % (k, v) for k, v in out["verbal_tics"].items() if v) or "无"
     cues = "、".join("%s×%d" % (k, v) for k, v in out["interaction_cues"].items() if v) or "0"
+    eg = out["engagement"]
     lq = out["longest_no_question"]
-    out["summary"] = "时长 %s · 问句 %d · 互动指令：%s · 口头禅：%s · 最长无提问间隔 %s" % (
-        out["duration"] or "未知（转写稿无时间信息）", out["questions"], cues, tics,
+    out["summary"] = "时长 %s · 问句 %d · 学生先试 %d 次 · 提问后停顿≥%d 秒的「真提问」%d 次 · 互动指令：%s · 口头禅：%s · 最长无提问间隔 %s" % (
+        out["duration"] or "未知（转写稿无时间信息）", out["questions"],
+        eg["student_attempts"]["count"], eg["pause_sec"], eg["real_questions"]["count"], cues, tics,
         "%d 秒（%s）" % (lq["sec"], lq["span"]) if lq else "未知（转写稿无时间信息）")
     print(out["summary"])
     print(json.dumps(out, ensure_ascii=False, indent=1))

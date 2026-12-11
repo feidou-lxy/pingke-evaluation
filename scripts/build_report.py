@@ -35,14 +35,14 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE = os.path.join(HERE, "..", "assets", "report-template.html")
-VERSION = "1.6.0"
+VERSION = "1.7.0"
 D4 = ["学生缘", "逻辑性", "思维品质", "能量人格魅力"]
 BOARD = "板书"
 RATINGS = ["高", "中", "待观察"]
 DATA_RE = re.compile(r"/\* __DATA_START__ \*/[\s\S]*?/\* __DATA_END__ \*/;")
 # 定稿模板的内容指纹（把换行统一成 \n 后算 sha256）。模板任何一个字符被改动，脚本都拒绝生成——
 # 这是「结构锁」：所有人用的必须是同一份模板。模板确需改版时，同步更新此指纹并升级 VERSION。
-TEMPLATE_SHA256 = "73e96aa1abcbda74cb21f166eae130b299c47ad38b0a1f8c553301cdc576280d"
+TEMPLATE_SHA256 = "5775963cb056d76945dab38454d7a6000d4470ac5e765a822ff06db02140c73c"
 STAMP_RE = re.compile(r"\n?<!-- 联席评课报告 · v([\d.]+) · [^\n]*-->")
 
 # ===== 内容规格（本人版 / 评委版强制；主讲版沿用原规则）=====
@@ -79,6 +79,33 @@ STANDARD_FLAGS = [   # 红旗只能用这些标准名称（后面可加「：补
     "★ 语言平淡无重音",
 ]
 FLAG_SPLIT_RE = re.compile(r"[：:]")
+# 每面红旗归属的维度：命中后该维度有分数上限（★★★ / ★★ → 不超过 5 分；★ → 不超过 7 分）。
+# 这是评课标准原本就有的规则（「红旗出现即该维度 ≤5」「踩中即可扣到维度低分」），由脚本强制。
+FLAG_DIM = {
+    "★★★ 拿写好的板书念稿": ["学生缘"],
+    "★★★ 连续 4 分钟以上无互动": ["学生缘"],
+    "★★★ 方法点到不讲 / 经验不给信号": ["思维品质"],
+    "★★ 术语裸奔（新名词无解释）": ["逻辑性"],
+    "★★ 教学目标 ≥3 个": ["思维品质"],
+    "★★ 为确认而确认（易处确认、难处不停）": ["学生缘"],
+    "★★ 教师视角跳步": ["逻辑性"],
+    "★★ 推销半句话": ["思维品质"],
+    "★ 总结跑偏（落在支线工具而非核心方法）": ["思维品质"],
+    "★ 与主讲方法不一致": ["思维品质"],
+    "★ 语言平淡无重音": ["能量人格魅力"],
+}
+
+
+# 「为确认而确认」在评课标准里是 6 分及格线的写照（「有互动动作，但为确认而确认」），所以它单独命中时上限是 6 分；
+# 若全片连一处学生自己想 / 自己做的机会都没有，则由 objective_rules 另行压到 5 分以内。
+FLAG_CAP_OVERRIDE = {"★★ 为确认而确认（易处确认、难处不停）": 6}
+
+
+def flag_cap(flag):
+    """命中这面红旗后，归属维度最多能得几分。"""
+    if flag in FLAG_CAP_OVERRIDE:
+        return FLAG_CAP_OVERRIDE[flag]
+    return UNVERIFIED_CAP if flag.startswith("★★") else 7
 TS_LINE_RE = re.compile(r"^\[(\d+):([\d.]+)\s*,\s*(\d+):([\d.]+)\s*,\s*([^\]]*)\]\s*(.*)$")
 
 
@@ -250,6 +277,70 @@ def check_flag(f, where, errs):
     check_len(s, where, LIM["flag"], errs, "红旗")
 
 
+VERIFIED = ("高", "低")   # confidence：高 = 看过画面 / 听过声音；低 = 只有转写文字
+
+
+def flag_head(f):
+    return FLAG_SPLIT_RE.split(str(f or "").strip(), 1)[0].strip()
+
+
+def check_red_flags(score, where, errs):
+    """评分必须对 11 面标准红旗逐条表态（redFlags），命中的要附转写原话，并接受分数封顶。
+    目的是防止「问题都看到了，分数却没压下去」：命中 ★★★ / ★★ 红旗的维度不超过 5 分，★ 不超过 7 分。"""
+    dims = score.get("dims") or {}
+    items = score.get("redFlags")
+    if not isinstance(items, list):
+        errs.append("%s.redFlags 缺失：必须对 %d 面标准红旗逐条表态，每条写 {flag, hit, quote}（flag 用标准名原样；hit 为 true 时 quote 写转写原话）" % (where, len(STANDARD_FLAGS)))
+        return
+    seen = {}
+    for i, x in enumerate(items):
+        w = "%s.redFlags[%d]" % (where, i)
+        if not isinstance(x, dict) or x.get("flag") not in STANDARD_FLAGS:
+            errs.append("%s 的 flag 必须是标准红旗名（原样照抄，不加说明）：%s" % (w, " / ".join(STANDARD_FLAGS)))
+            continue
+        if not isinstance(x.get("hit"), bool):
+            errs.append("%s.hit 必须是 true / false" % w)
+            continue
+        if x["flag"] in seen:
+            errs.append("%s 的红旗「%s」重复出现" % (w, x["flag"]))
+        seen[x["flag"]] = x
+        if x["hit"] and not nonempty(x.get("quote")):
+            errs.append("%s 命中的红旗必须附 quote（能说明命中的转写原话）" % w)
+    missing = [f for f in STANDARD_FLAGS if f not in seen]
+    if missing:
+        errs.append("%s.redFlags 少了对这些红旗的表态（没命中也要写一条 hit:false）：%s" % (where, " / ".join(missing)))
+    # 清单与维度 flags 必须一致；命中的红旗按归属维度封顶
+    for f, x in seen.items():
+        marked = {n for n in D4 + [BOARD] if isinstance(dims.get(n), dict) and any(flag_head(y) == f for y in (dims[n].get("flags") or []))}
+        if x.get("hit") is not True:
+            if marked:
+                errs.append("红旗「%s」在 redFlags 里写的是未命中，却出现在 %s 的 flags 里——两边要一致" % (f, "、".join(sorted(marked))))
+            continue
+        for n in FLAG_DIM[f]:
+            d = dims.get(n) if isinstance(dims.get(n), dict) else {}
+            if n not in marked:
+                errs.append("红旗「%s」已命中，请把它同时写进 dims.%s.flags（可写成「标准名：补充说明」），报告里才会显示" % (f, n))
+            if isinstance(d.get("score"), int) and d["score"] > flag_cap(f):
+                errs.append("dims.%s 命中红旗「%s」，得分 %d 超过上限 %d 分（评课标准：红旗出现即该维度判低分）——要么把分数压到上限以内，要么确认这面红旗没有命中" % (n, f, d["score"], flag_cap(f)))
+
+
+def objective_rules(score, where, errs, tr):
+    """由转写稿算出来的硬规则（不依赖评分者的自觉）。"""
+    dims = score.get("dims") or {}
+    timed = any(s["t0"] is not None for s in tr.segs)
+    if timed:
+        eg = engagement(tr)
+        d = dims.get("学生缘") if isinstance(dims.get("学生缘"), dict) else {}
+        if eg["student_attempts"]["count"] == 0 and eg["real_questions"]["count"] < MIN_REAL_Q and isinstance(d.get("score"), int) and d["score"] > UNVERIFIED_CAP:
+            errs.append("dims.学生缘 得 %d 分超过上限 %d 分：转写稿显示全片学生先试 %d 次、提问后停顿 %d 秒以上的真提问只有 %d 次——学生没有得到自己想 / 自己做的机会，这个维度最多 %d 分" % (
+                d["score"], UNVERIFIED_CAP, eg["student_attempts"]["count"], eg["pause_sec"], eg["real_questions"]["count"], UNVERIFIED_CAP))
+        lq = longest_no_question(tr)
+        if lq is not None and lq >= 240:
+            hit = any(isinstance(x, dict) and x.get("flag") == "★★★ 连续 4 分钟以上无互动" and x.get("hit") is True for x in (score.get("redFlags") or []))
+            if not hit:
+                errs.append("转写稿显示最长有 %d 秒没有任何提问（超过 4 分钟）：红旗「★★★ 连续 4 分钟以上无互动」必须标为命中" % int(round(lq)))
+
+
 def check_content_spec(score, where, errs):
     """条数、字数、扣分对账、红旗标准名——保证每个人的报告「内容形态」一致。"""
     if not isinstance(score, dict) or score.get("dataInsufficient"):
@@ -283,8 +374,10 @@ def check_content_spec(score, where, errs):
         if bw.get("score", 0) > 0:
             if len(ev) != SPEC["evidence_board"]:
                 errs.append("%s 有分数时 evidence 必须恰好 %d 条（现在是 %d 条）；评估不了就把 score 填 0 并清空 evidence" % (w, SPEC["evidence_board"], len(ev)))
-            if bw.get("confidence") not in ("低", "中", "高"):
-                errs.append("%s 有分数时必须写 confidence（低 / 中 / 高）" % w)
+            if bw.get("confidence") not in VERIFIED:
+                errs.append('%s 有分数时必须写 confidence："高"（已用 extract_frames.py 抽帧看过画面）或 "低"（没看画面，仅凭转写）' % w)
+            elif bw["confidence"] == "低" and bw["score"] > UNVERIFIED_CAP:
+                errs.append("%s 没看画面（confidence 为「低」）却给了 %d 分：没看画面的维度最多 %d 分。请先用 scripts/extract_frames.py 抽帧看板书再评，看过后把 confidence 改成「高」" % (w, bw["score"], UNVERIFIED_CAP))
             for i, e in enumerate(ev):
                 if isinstance(e, dict):
                     for k in ("ts", "quote", "note"):
@@ -294,6 +387,17 @@ def check_content_spec(score, where, errs):
                     check_len(e.get("note"), "%s.evidence[%d]" % (w, i), LIM["note"], errs, "解读 note")
         elif ev:
             errs.append("%s.score 为 0（无法评估）时 evidence 必须为空数组 []" % w)
+
+    # —— 能量：没听声音就不给高分 ——
+    en = dims.get("能量人格魅力")
+    if isinstance(en, dict) and isinstance(en.get("score"), int):
+        if en.get("confidence") not in VERIFIED:
+            errs.append('%s.dims.能量人格魅力 必须写 confidence："高"（听过视频声音）或 "低"（只有转写文字）——重音、底气、感染力从文字判断不了' % where)
+        elif en["confidence"] == "低" and en["score"] > UNVERIFIED_CAP:
+            errs.append("%s.dims.能量人格魅力 没听声音（confidence 为「低」）却给了 %d 分：没听声音时这个维度最多 %d 分（文字能判断的部分——有没有推荐方法的劲头、结尾有没有肯定学生——照常评，但总分受限）。请人工听音后把 confidence 改成「高」再给高分" % (where, en["score"], UNVERIFIED_CAP))
+
+    # —— 红旗清单：11 面标准红旗逐条表态，命中即封顶 ——
+    check_red_flags(score, where, errs)
 
     # —— 扣分对账：每个维度的扣分合计 = 10 − 得分，一分都不能悬空 ——
     ded = score.get("deductions") if isinstance(score.get("deductions"), list) else []
@@ -494,6 +598,13 @@ def normalize_gate(score):
         gate["reason"] = old["reason"].strip()
     else:
         gate["reason"] = "四维均 ≥6，进入排名" if not low else "、".join(low) + " 低于 6 分及格线，不进入排名"
+    notes = []
+    dims = score.get("dims") or {}
+    en = dims.get("能量人格魅力")
+    if isinstance(en, dict) and en.get("confidence") == "低" and not gate["pass"]:
+        notes.append("能量仅凭转写文字判断、未听声音，按规则不超过 %d 分，待人工听音复核" % UNVERIFIED_CAP)
+    if notes:
+        gate["reason"] = gate["reason"].rstrip("。；;") + "；" + "；".join(notes)
     score["gate"] = gate
     return {"changed": bool(old) and (old.get("pass") != gate["pass"]), "gate": gate}
 
@@ -505,6 +616,67 @@ def _norm(s):
 
 def fmt_time(sec):
     return "%d:%02d" % divmod(int(round(sec)), 60)
+
+
+# ===== 客观信号：学生有没有得到「自己想 / 自己做」的机会 =====
+# 「学生先试」的两种成立方式（录播课里学生不在现场，只能靠这两种）：
+#   ① 明确让学生「暂停」视频（学生按暂停键自己做，老师接着讲不算没停）；
+#   ② 让学生「想一下 / 自己做 / 试一试」之后，老师真的安静了 PAUSE_SEC 秒以上。
+# 只说了「大家想一下」话音刚落就自己讲下去的，不算学生先试——那是「为确认而确认」。
+PAUSE_SEC = 3
+PAUSE_CUE_RE = re.compile(r"暂停")
+THINK_CUE_RE = re.compile(r"想一想|想一下|思考一下|自己先|先自己|自己做|自己试|试一试|做一下")
+Q_ANY_RE = re.compile(r"[？?]")
+# 「真提问」：这句话以问号收尾（问完就闭嘴，没有自己接着答），且不是「哪里？」这类三两个字的自我停顿
+Q_AT_END_RE = re.compile(r"[？?][”’」』\"']*$")
+Q_MIN_LEN = 8
+# 学生缘的客观封顶：全片学生先试 0 次、真提问不足 MIN_REAL_Q 次，说明学生从头到尾没有自己想 / 自己做的机会
+MIN_REAL_Q = 2
+UNVERIFIED_CAP = 5   # 没看画面（板书）/ 没听声音（能量）的维度，最多给 5 分：证据不足不得给高分
+
+
+def _median(xs):
+    xs = sorted(xs)
+    return xs[len(xs) // 2] if xs else None
+
+
+def engagement(tr):
+    """学生有没有得到「自己想 / 自己做」的机会——学生缘评分的客观依据。"""
+    attempts, real_q, pauses = [], [], []
+    for f in tr.files:
+        timed = [s for s in tr.segs if s["label"] == f["label"] and s["t0"] is not None]
+        for i, s in enumerate(timed):
+            g = timed[i + 1]["t0"] - s["t1"] if i + 1 < len(timed) else None   # 讲完到下一段开口之间的安静秒数
+            pause = None if g is None else round(g, 1)
+            if PAUSE_CUE_RE.search(s["text"]) or (THINK_CUE_RE.search(s["text"]) and g is not None and g >= PAUSE_SEC):
+                attempts.append({"ts": fmt_time(s["t0"]), "cue": s["text"][:30], "pause_after_sec": pause})
+            if Q_ANY_RE.search(s["text"]):
+                if g is not None:
+                    pauses.append(round(g, 1))
+                if g is not None and g >= PAUSE_SEC and len(s["text"]) >= Q_MIN_LEN and Q_AT_END_RE.search(s["text"]):
+                    real_q.append({"ts": fmt_time(s["t0"]), "quote": s["text"][:30], "pause_after_sec": pause})
+    return {
+        "pause_sec": PAUSE_SEC,
+        "student_attempts": {"count": len(attempts), "items": attempts},
+        "real_questions": {"count": len(real_q), "items": real_q},
+        "question_pause": {"median_sec": _median(pauses), "max_sec": max(pauses) if pauses else None},
+    }
+
+
+def longest_no_question(tr):
+    """最长无提问间隔（秒）：以问号为「有互动」的近似信号，取相邻两个问号之间的最大空档（含开头和结尾）。"""
+    marks = []
+    for s in tr.segs:
+        if s["t0"] is None:
+            continue
+        n = max(1, len(s["text"]))
+        marks += [s["t0"] + (s["t1"] - s["t0"]) * (m.start() / n) for m in Q_ANY_RE.finditer(s["text"])]
+    if not marks:
+        return None
+    begin = min(s["t0"] for s in tr.segs if s["t0"] is not None)
+    end = max(s["t1"] for s in tr.segs if s["t0"] is not None)
+    pts = [begin] + sorted(marks) + [end]
+    return max(pts[i + 1] - pts[i] for i in range(len(pts) - 1))
 
 
 def parse_ts_hint(s):
@@ -603,6 +775,9 @@ def quote_items(score):
         for i, x in enumerate(score.get(key) or []):
             if isinstance(x, dict):
                 yield "%s[%d]" % (key, i), x
+    for i, x in enumerate(score.get("redFlags") or []):
+        if isinstance(x, dict) and x.get("hit") is True:
+            yield "redFlags[%d]" % i, x
 
 
 def apply_transcript(score, where, tr, errs, stats):
@@ -677,6 +852,10 @@ def validate(data, kind, tr=None, stats=None):
                 apply_transcript((e or {}).get("score"), "entries[%d].score" % i, tr, errs, stats)
         else:
             apply_transcript(data.get("score"), "score", tr, errs, stats)
+            if kind in ("self", "judge"):
+                sc = data.get("score")
+                if isinstance(sc, dict) and not sc.get("dataInsufficient"):
+                    objective_rules(sc, "score", errs, tr)
     return errs
 
 
