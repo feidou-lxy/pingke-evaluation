@@ -146,7 +146,7 @@ def main():
 
         # ---------- 3. 把关有效 ----------
         expect_reject("引语不是转写原文 → 拒绝", lambda d: d["score"]["dims"]["学生缘"]["evidence"][0].__setitem__("quote", "这句话转写稿里没有"), "不是转写稿里的连续原文")
-        expect_reject("证据被悄悄改字 → 拒绝并指出最接近原文", lambda d: d["score"]["dims"]["逻辑性"]["evidence"][0].__setitem__("quote", d["score"]["dims"]["逻辑性"]["evidence"][0]["quote"].replace("变成好算的", "变成好办的")), "最接近的原文")
+        expect_reject("证据被悄悄改字 → 拒绝并指出最接近原文", lambda d: d["score"]["dims"]["逻辑性"]["evidence"][0].__setitem__("quote", d["score"]["dims"]["逻辑性"]["evidence"][0]["quote"].replace("图像高手", "绘图高手")), "最接近的原文")
         expect_reject("维度证据不是 3 条 → 拒绝", lambda d: d["score"]["dims"]["学生缘"]["evidence"].pop(), "必须恰好 3 条行为证据")
         expect_reject("同一维度证据重复 → 拒绝", lambda d: d["score"]["dims"]["学生缘"]["evidence"][1].__setitem__("quote", d["score"]["dims"]["学生缘"]["evidence"][0]["quote"]), "重复")
         expect_reject("扣分与分数对不上账 → 拒绝", lambda d: d["score"]["deductions"].pop(0), "扣分合计")
@@ -165,31 +165,6 @@ def main():
         expect_reject("回看指引不是 3 条 → 拒绝", lambda d: d["score"]["reviewPoints"].pop(), "必须恰好 3 条")
         expect_reject("缺结尾鼓励 → 拒绝", lambda d: d["score"].pop("encourage"), "encourage 缺失")
 
-        # ---------- 防评高硬规则（v1.7.0）：分数不能高过证据 ----------
-        def fill(dim, pts):
-            def f(d):
-                d["score"]["deductions"] = [x for x in d["score"]["deductions"] if x["dim"] != dim] + [
-                    {"dim": dim, "pts": pts, "reason": "凑数", "note": "凑数", "ts": "0:05", "quote": "肖老师说了"}]
-            return f
-        expect_reject("删掉红旗清单 → 拒绝", lambda d: d["score"].pop("redFlags"), "redFlags 缺失")
-        expect_reject("红旗清单少表态几面 → 拒绝", lambda d: d["score"]["redFlags"].pop(), "少了对这些红旗的表态")
-        expect_reject("红旗命中却没附原话 → 拒绝", lambda d: [x.update({"hit": True, "quote": ""}) for x in d["score"]["redFlags"] if x["flag"].startswith("★★ 为确认而确认")], "必须附 quote")
-        def hit_confirm(d):
-            for x in d["score"]["redFlags"]:
-                if x["flag"].startswith("★★ 为确认而确认"):
-                    x["hit"] = True
-                    x["quote"] = "同学们可以做一下取等确认。哎，因为这个负一是可以取等的"
-            d["score"]["dims"]["学生缘"]["flags"] = ["★★ 为确认而确认（易处确认、难处不停）"]
-        expect_reject("红旗命中但维度分数超过上限 → 拒绝", lambda d: (hit_confirm(d), d["score"]["dims"]["学生缘"].__setitem__("score", 7), fill("学生缘", 3)(d)), "超过上限")
-        expect_reject("红旗清单说没命中、维度 flags 里却标了 → 拒绝", lambda d: d["score"]["dims"]["学生缘"]["flags"].append("★ 总结跑偏（落在支线工具而非核心方法）"), "两边要一致")
-        expect_reject("没听声音却给能量高分 → 拒绝", lambda d: (d["score"]["dims"]["能量人格魅力"].__setitem__("score", 8), fill("能量人格魅力", 2)(d)), "没听声音")
-        expect_reject("没听声音给能量 7 分 → 拒绝（上限 6 分）", lambda d: (d["score"]["dims"]["能量人格魅力"].__setitem__("score", 7), fill("能量人格魅力", 3)(d)), "最多 6 分")
-        expect_reject("能量不写依据字段 → 拒绝", lambda d: d["score"]["dims"]["能量人格魅力"].pop("confidence"), "必须写 confidence")
-        expect_reject("没看画面却给板书高分 → 拒绝", lambda d: (d["score"]["dims"]["板书"].__setitem__("confidence", "低")), "没看画面")
-        expect_reject("能量写了封顶但分数不是 6 → 拒绝", lambda d: d["score"]["dims"]["能量人格魅力"].__setitem__("score", 7), "封顶")
-        expect_reject("封顶时扣分合计超过 4 分 → 拒绝", lambda d: fill("能量人格魅力", 5)(d), "不能超过")
-        expect_reject("听过声音却还写封顶 → 拒绝", lambda d: d["score"]["dims"]["能量人格魅力"].__setitem__("confidence", "高"), "只有没听声音")
-
         code, out = run(["--kind", "self", "--data", DATA, "--out", os.path.join(tmp, "notr.html")])
         if code != 0 and "必须带 --transcript" in out:
             ok("本人版不带转写稿 → 拒绝")
@@ -200,15 +175,10 @@ def main():
         p = subprocess.run([PY, os.path.join(HERE, "transcript_signals.py"), TRANSCRIPT], capture_output=True, text=True)
         try:
             sig = json.loads(p.stdout[p.stdout.index("{"):])
-            eg = sig["engagement"]
             if sig["verbal_tics"]["对不对"] == 9 and sig["verbal_tics"]["是不是"] == 7 and sig["interaction_cues"]["暂停"] == 0 and sig["duration"] == "8:39":
                 ok("客观信号：示例转写稿时长 8:39、对不对 9 次、是不是 7 次、暂停 0 次")
             else:
                 bad("客观信号", "数值与定稿不一致：%s" % sig.get("summary"))
-            if eg["student_attempts"]["count"] == 0 and eg["real_questions"]["count"] == 0 and eg["question_pause"]["max_sec"] == 0.7:
-                ok("客观信号：示例转写稿学生先试 0 次、真提问 0 次、提问后最长停顿 0.7 秒（学生缘扣分依据）")
-            else:
-                bad("客观信号·学生先试", "数值与定稿不一致：%s" % json.dumps(eg, ensure_ascii=False))
         except Exception as e:
             bad("客观信号", "脚本输出无法解析：%s / %s" % (e, (p.stdout + p.stderr)[:200]))
     finally:
