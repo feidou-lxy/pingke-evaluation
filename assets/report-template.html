@@ -187,11 +187,12 @@ function renderScoreCards(sc, opts) {
     ? `板书（参考维度）${bw.score} 分${bw.confidence === "高" ? "（已看画面）" : "（未看画面，按规则不超过 5 分）"}`
     : "板书：音频无法评估，需人工看画面";
   const zero = sc.gate && sc.gate.zeroFlags ? "<b style='color:var(--red)'>触发 0 分项，建议学科主评委复核</b>" : "";
+  const enCap = (d["能量人格魅力"] && d["能量人格魅力"].cap) ? `<span>能量·魅力：${esc(d["能量人格魅力"].cap)}，封顶 ${d["能量人格魅力"].score} 分</span>` : "";
   return `<div class="sc ${pass ? "sc-pass" : "sc-fail"}">
     <div class="sc-title">${pass ? "✅" : "⚠️"} 本堂课${pass ? "通过" : "未通过"}评分线</div>
     <div class="sc-sub">${esc(sub)}</div>
     <div class="sc-cards">${cards}<div class="sc-card sc-total"><div class="sc-label">四维总分</div><div class="sc-num">${total}</div></div></div>
-    <div class="sc-foot">${pot}${pot ? "<span>·</span>" : ""}<span>${board}</span>${zero ? "<span>·</span>" + zero : ""}</div>
+    <div class="sc-foot">${pot}${pot ? "<span>·</span>" : ""}<span>${board}</span>${enCap ? "<span>·</span>" + enCap : ""}${zero ? "<span>·</span>" + zero : ""}</div>
   </div>`;
 }
 
@@ -216,7 +217,7 @@ function renderDimEvidenceItems(sc) {
       `<li class="dd-lose" title="原话：${esc(x.quote)}"><span class="dd-mark">▷</span> [<span class="ts">${esc(x.ts)}</span>] ${esc(x.reason)}${x.note ? `<span class="dd-note" style="color:#a33">，${esc(x.note)}</span>` : ""}<span class="dd-pts">−${esc(x.pts)} 分</span></li>`).join("");
     const flags = (dm.flags || []).map(f => `<li class="dd-lose"><span class="dd-mark">▶</span> ${esc(f)}</li>`).join("");
     const body = evi || loses || flags ? `<ul class="dd-list">${evi}${loses}${flags}</ul>` : '<div class="muted">本维度无证据记录</div>';
-    return `<div class="dd-dim${fail ? " fail" : ""}"><div class="dd-title" style="color:${col}">${esc(n)} <span class="num">${v == null ? "—" : v}</span> 分${ref ? '<span class="muted" style="font-weight:400"> （参考维度）</span>' : ""}</div>${body}</div>`;
+    return `<div class="dd-dim${fail ? " fail" : ""}"><div class="dd-title" style="color:${col}">${esc(n)} <span class="num">${v == null ? "—" : v}</span> 分${ref ? '<span class="muted" style="font-weight:400"> （参考维度）</span>' : ""}${!ref && dm.cap ? `<span class="muted" style="font-weight:400">（${esc(dm.cap)}，封顶 ${v} 分）</span>` : ""}</div>${body}</div>`;
   }).join("");
   return blocks || '<div class="muted">本次无证据记录</div>';
 }

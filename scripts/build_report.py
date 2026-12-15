@@ -35,14 +35,14 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE = os.path.join(HERE, "..", "assets", "report-template.html")
-VERSION = "1.7.1"
+VERSION = "1.7.2"
 D4 = ["学生缘", "逻辑性", "思维品质", "能量人格魅力"]
 BOARD = "板书"
 RATINGS = ["高", "中", "待观察"]
 DATA_RE = re.compile(r"/\* __DATA_START__ \*/[\s\S]*?/\* __DATA_END__ \*/;")
 # 定稿模板的内容指纹（把换行统一成 \n 后算 sha256）。模板任何一个字符被改动，脚本都拒绝生成——
 # 这是「结构锁」：所有人用的必须是同一份模板。模板确需改版时，同步更新此指纹并升级 VERSION。
-TEMPLATE_SHA256 = "5775963cb056d76945dab38454d7a6000d4470ac5e765a822ff06db02140c73c"
+TEMPLATE_SHA256 = "b0780ecc3b64418046dffd21d03e7ba63557748c5a5249f6c98188e526cdd644"
 STAMP_RE = re.compile(r"\n?<!-- 联席评课报告 · v([\d.]+) · [^\n]*-->")
 
 # ===== 内容规格（本人版 / 评委版强制；主讲版沿用原规则）=====
@@ -325,15 +325,12 @@ def check_red_flags(score, where, errs):
 
 
 def objective_rules(score, where, errs, tr):
-    """由转写稿算出来的硬规则（不依赖评分者的自觉）。"""
+    """由转写稿算出来的硬规则（不依赖评分者的自觉）。
+    注意：学生先试 / 真提问的次数只作为评分依据（transcript_signals.py 输出），不再自动封顶——
+    「学生先试」是学生缘八条高分信号之一，缺了该扣几分由评分者对整段表现综合判断。"""
     dims = score.get("dims") or {}
     timed = any(s["t0"] is not None for s in tr.segs)
     if timed:
-        eg = engagement(tr)
-        d = dims.get("学生缘") if isinstance(dims.get("学生缘"), dict) else {}
-        if eg["student_attempts"]["count"] == 0 and eg["real_questions"]["count"] < MIN_REAL_Q and isinstance(d.get("score"), int) and d["score"] > UNVERIFIED_CAP:
-            errs.append("dims.学生缘 得 %d 分超过上限 %d 分：转写稿显示全片学生先试 %d 次、提问后停顿 %d 秒以上的真提问只有 %d 次——学生没有得到自己想 / 自己做的机会，这个维度最多 %d 分" % (
-                d["score"], UNVERIFIED_CAP, eg["student_attempts"]["count"], eg["pause_sec"], eg["real_questions"]["count"], UNVERIFIED_CAP))
         lq = longest_no_question(tr)
         if lq is not None and lq >= 240:
             hit = any(isinstance(x, dict) and x.get("flag") == "★★★ 连续 4 分钟以上无互动" and x.get("hit") is True for x in (score.get("redFlags") or []))
@@ -394,18 +391,34 @@ def check_content_spec(score, where, errs):
         if en.get("confidence") not in VERIFIED:
             errs.append('%s.dims.能量人格魅力 必须写 confidence："高"（听过视频声音）或 "低"（只有转写文字）——重音、底气、感染力从文字判断不了' % where)
         elif en["confidence"] == "低" and en["score"] > UNHEARD_CAP:
-            errs.append("%s.dims.能量人格魅力 没听声音（confidence 为「低」）却给了 %d 分：没听声音时这个维度最多 %d 分（文字能判断的部分——有没有推荐方法的劲头、结尾有没有肯定学生——照常评，高分留给人工听音后给）。请人工听音后把 confidence 改成「高」再给 7 分以上" % (where, en["score"], UNHEARD_CAP))
+            errs.append("%s.dims.能量人格魅力 没听声音（confidence 为「低」）却给了 %d 分：没听声音时这个维度最多 %d 分。若文字上能看到的扣分不到 %d 分、分数是被封顶压到 %d 分的，请把扣分只写学生能感受到的问题，加 \"cap\": \"未听声音\"，分数写 %d；想给 7 分以上须人工听音后把 confidence 改成「高」" % (where, en["score"], UNHEARD_CAP, 10 - UNHEARD_CAP, UNHEARD_CAP, UNHEARD_CAP))
 
     # —— 红旗清单：11 面标准红旗逐条表态，命中即封顶 ——
     check_red_flags(score, where, errs)
 
     # —— 扣分对账：每个维度的扣分合计 = 10 − 得分，一分都不能悬空 ——
+    # 例外：能量写了 cap（未听声音，封顶 6 分）——封顶不是学生能感受到的问题，不进扣分明细：
+    # 扣分合计只要不超过 10 − 6 = 4 分即可，分数就记为封顶分。
     ded = score.get("deductions") if isinstance(score.get("deductions"), list) else []
     for name in D4:
         d = dims.get(name) if isinstance(dims.get(name), dict) else {}
         if not isinstance(d.get("score"), int):
             continue
         got = sum(x["pts"] for x in ded if isinstance(x, dict) and x.get("dim") == name and isinstance(x.get("pts"), (int, float)))
+        cap = d.get("cap")
+        if cap is not None:
+            w = "%s.dims.%s.cap" % (where, name)
+            if name != "能量人格魅力":
+                errs.append("%s 目前只允许用在能量人格魅力上（没听声音的封顶）" % w)
+            elif not nonempty(cap) or len(str(cap).strip()) > 10:
+                errs.append("%s 必须写明封顶原因（10 字以内，如「未听声音」）" % w)
+            elif d.get("confidence") != "低":
+                errs.append("%s：只有没听声音（confidence 为「低」）才能写封顶" % w)
+            elif d["score"] != UNHEARD_CAP:
+                errs.append("%s 写了封顶，dims.%s 的 score 必须就是封顶分 %d 分（现在是 %d 分）；如果实际比封顶还低，去掉 cap，把扣分逐条写全" % (w, name, UNHEARD_CAP, d["score"]))
+            elif got > 10 - d["score"]:
+                errs.append("%s 得 %d 分（封顶分），扣分明细里该维度的扣分合计是 %g 分，不能超过 %d 分（10 − 封顶分）——扣分只写学生能感受到的问题，封顶不写成扣分" % (where, name, d["score"], got, 10 - d["score"]))
+            continue
         want = 10 - d["score"]
         if abs(got - want) > 1e-9:
             errs.append("%s.dims.%s 得 %d 分，但扣分明细里该维度的扣分合计是 %g 分，应为 %d 分（10 − 得分）——把失分原因拆成几条，分值加起来必须对得上" % (where, name, d["score"], got, want))
@@ -630,8 +643,6 @@ Q_ANY_RE = re.compile(r"[？?]")
 # 「真提问」：这句话以问号收尾（问完就闭嘴，没有自己接着答），且不是「哪里？」这类三两个字的自我停顿
 Q_AT_END_RE = re.compile(r"[？?][”’」』\"']*$")
 Q_MIN_LEN = 8
-# 学生缘的客观封顶：全片学生先试 0 次、真提问不足 MIN_REAL_Q 次，说明学生从头到尾没有自己想 / 自己做的机会
-MIN_REAL_Q = 2
 UNVERIFIED_CAP = 5   # 没看画面的板书，最多给 5 分：证据不足不得给高分
 UNHEARD_CAP = 6      # 没听声音的能量，最多给 6 分（及格线）：文字能判断的部分照常评，声音部分留给人工听音复核
 

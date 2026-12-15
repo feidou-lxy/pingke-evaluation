@@ -30,12 +30,12 @@ bash <(curl -sL https://raw.githubusercontent.com/feidou-lxy/pingke-evaluation/m
 | 结构锁 | 报告模板的内容指纹写死在脚本里，模板被改过一个字符就拒绝生成 |
 | 内容锁 | 每个板块几条、每条写多长、扣分与分数对账、红旗用标准名——不合规拒绝生成 |
 | 证据锁 | 引语逐条核对必须是转写原文，时间戳由脚本按转写稿统一计算 |
-| 评分锁 | 分数不能高过证据：11 面红旗逐条表态，命中即按归属维度封顶；没有学生先试时学生缘不超过 5 分；没看画面的板书不超过 5 分、没听声音的能量不超过 6 分 |
+| 评分锁 | 分数不能高过证据：11 面红旗逐条表态，命中即按归属维度封顶；没看画面的板书不超过 5 分、没听声音的能量不超过 6 分 |
 
 安装后可随时确认：
 
 ```bash
-python3 ~/.workbuddy/skills/pingke-evaluation/scripts/selftest.py                         # 自检：41 项全过即技能完好
+python3 ~/.workbuddy/skills/pingke-evaluation/scripts/selftest.py                         # 自检：43 项全过即技能完好
 python3 ~/.workbuddy/skills/pingke-evaluation/scripts/build_report.py --verify 某份报告.html   # 抽查一份报告是否由脚本生成、是否被改过
 ```
 
