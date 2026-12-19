@@ -181,6 +181,32 @@ def main():
                 bad("客观信号", "数值与定稿不一致：%s" % sig.get("summary"))
         except Exception as e:
             bad("客观信号", "脚本输出无法解析：%s / %s" % (e, (p.stdout + p.stderr)[:200]))
+
+        # ---------- 5. 声学信号 ----------
+        import math
+        import wave
+        fx = os.path.join(tmp, "fixture.wav")
+        SR = 16000
+        segs_fix = [(16000, 1.0), (0, 1.0), (4000, 1.0), (0, 0.4), (16000, 0.6)]  # (振幅, 秒)：响-静-轻-静-响
+        with wave.open(fx, "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(SR)
+            for amp, dur in segs_fix:
+                n = int(SR * dur)
+                w.writeframes(b"".join(int(amp * math.sin(2 * math.pi * 440 * i / SR)).to_bytes(2, "little", signed=True) for i in range(n)))
+        p = subprocess.run([PY, os.path.join(HERE, "acoustic_signals.py"), fx, "--chars", "100"], capture_output=True, text=True)
+        try:
+            aco = json.loads(p.stdout[p.stdout.index("{"):])
+            pa = aco["pauses"]
+            if (aco["duration_sec"] == 4 and pa["pause_count"] == 2 and pa["longest_pause_sec"] == 1.0
+                    and pa["utterance_count"] == 3 and pa["longest_utterance_sec"] == 1.0
+                    and abs(pa["silence_ratio"] - 0.35) < 0.01 and aco["rate"]["chars_per_voiced_min"] == 2308):
+                ok("声学信号：合成音频静音比 35%、停顿 2 次（最长 1.0 秒）、语段 3 个、实际语速 2308 字/分钟")
+            else:
+                bad("声学信号", "数值与构造不符：%s" % aco.get("summary"))
+        except Exception as e:
+            bad("声学信号", "脚本输出无法解析：%s / %s" % (e, (p.stdout + p.stderr)[:300]))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
