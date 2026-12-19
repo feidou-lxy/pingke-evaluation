@@ -175,8 +175,8 @@ def main():
         p = subprocess.run([PY, os.path.join(HERE, "transcript_signals.py"), TRANSCRIPT], capture_output=True, text=True)
         try:
             sig = json.loads(p.stdout[p.stdout.index("{"):])
-            if sig["verbal_tics"]["对不对"] == 9 and sig["verbal_tics"]["是不是"] == 7 and sig["interaction_cues"]["暂停"] == 0 and sig["duration"] == "8:39":
-                ok("客观信号：示例转写稿时长 8:39、对不对 9 次、是不是 7 次、暂停 0 次")
+            if sig["verbal_tics"]["对不对"] == 9 and sig["verbal_tics"]["是不是"] == 7 and sig["interaction_cues"]["暂停"] == 0 and sig["duration"] == "8:39" and sig["chars_per_min"] == 332:
+                ok("客观信号：示例转写稿时长 8:39、语速 332 字/分钟、对不对 9 次、是不是 7 次、暂停 0 次")
             else:
                 bad("客观信号", "数值与定稿不一致：%s" % sig.get("summary"))
         except Exception as e:

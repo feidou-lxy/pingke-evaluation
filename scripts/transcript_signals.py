@@ -3,8 +3,8 @@
 """
 联席评课 · 转写客观信号（确定性）。
 
-评分时，报告里出现的任何「次数 / 时长」类数字——暂停了几次、说了几次「对不对」、
-最长多久没有提问——都必须取自本脚本的输出，不得凭印象估、不得自己数。
+评分时，报告里出现的任何「次数 / 时长 / 语速」类数字——暂停了几次、说了几次「对不对」、
+最长多久没有提问、语速多少字每分钟——都必须取自本脚本的输出，不得凭印象估、不得自己数。
 每个人用同一份转写稿跑出来的数字完全一样，写进报告的数字才一致。
 
 用法：
@@ -71,6 +71,8 @@ def signals(tr):
             g = max(gaps, key=lambda x: x[0])
             info["questions"] = len(marks)
             info["longest_no_question"] = {"sec": int(round(g[0])), "span": "%s–%s" % (fmt_time(g[1]), fmt_time(g[2]))}
+            # 讲解语速（字/分钟）：学生吸收理解的客观参考。含标点按字符计，同一份转写稿口径固定
+            info["chars_per_min"] = int(round(info["chars"] * 60.0 / (end - begin)))
         else:
             info["duration"] = None
             info["questions"] = _count(Q_RE.pattern, [s["text"] for s in segs])
@@ -86,6 +88,9 @@ def signals(tr):
     out["questions"] = sum(f["questions"] for f in files)
     longest = [f["longest_no_question"] for f in files if f.get("longest_no_question")]
     out["longest_no_question"] = max(longest, key=lambda x: x["sec"]) if longest else None
+    # 总语速：总字数 ÷ 各文件时长合计（多段视频合并计；含标点）
+    total_sec = sum(f.get("duration_sec") or 0 for f in files)
+    out["chars_per_min"] = int(round(out["chars"] * 60.0 / total_sec)) if total_sec else None
     out["verbal_tics"] = {k: _count(p, texts) for k, p in TICS.items()}
     out["interaction_cues"] = {k: _count(p, texts) for k, p in CUES.items()}
     return out
@@ -115,8 +120,10 @@ def main():
     tics = "、".join("%s×%d" % (k, v) for k, v in out["verbal_tics"].items() if v) or "无"
     cues = "、".join("%s×%d" % (k, v) for k, v in out["interaction_cues"].items() if v) or "0"
     lq = out["longest_no_question"]
-    out["summary"] = "时长 %s · 问句 %d · 互动指令：%s · 口头禅：%s · 最长无提问间隔 %s" % (
-        out["duration"] or "未知（转写稿无时间信息）", out["questions"], cues, tics,
+    out["summary"] = "时长 %s · 语速 %s · 问句 %d · 互动指令：%s · 口头禅：%s · 最长无提问间隔 %s" % (
+        out["duration"] or "未知（转写稿无时间信息）",
+        "%d 字/分钟" % out["chars_per_min"] if out.get("chars_per_min") else "未知（转写稿无时间信息）",
+        out["questions"], cues, tics,
         "%d 秒（%s）" % (lq["sec"], lq["span"]) if lq else "未知（转写稿无时间信息）")
     print(out["summary"])
     print(json.dumps(out, ensure_ascii=False, indent=1))
