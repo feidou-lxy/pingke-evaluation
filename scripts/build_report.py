@@ -35,7 +35,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE = os.path.join(HERE, "..", "assets", "report-template.html")
-VERSION = "1.10.0"
+VERSION = "1.11.0"
 D4 = ["学生缘", "逻辑性", "思维品质", "能量人格魅力"]
 BOARD = "板书"
 RATINGS = ["高", "中", "待观察"]
@@ -77,6 +77,7 @@ STANDARD_FLAGS = [   # 红旗只能用这些标准名称（后面可加「：补
     "★★ 弃简从难（有更贴近学生认知的解法却选更难形式）",
     "★★ 推销半句话",
     "★ 总结跑偏（落在支线工具而非核心方法）",
+    "★ 全程未点出难点/卡点/易错点（学生不知道坑在哪）",
     "★ 与主讲方法不一致",
     "★ 语言平淡无重音",
 ]
