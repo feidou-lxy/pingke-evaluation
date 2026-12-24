@@ -325,9 +325,9 @@ function renderJudgeBody(e, sess) {
   </div>
   ${sc.dataInsufficient ? `<div class="card"><h2 class="sec" style="margin-top:0">可评部分（片段证据）</h2>${partial}</div>` : `
   <div class="card"><h2 class="sec" style="margin-top:0">整体评价</h2><div style="font-size:14px">${overallHtml}</div></div>
+  ${sc.pitfalls ? `<div class="card"><h2 class="sec" style="margin-top:0">难点 / 卡点 / 易错点（联席提炼对照）</h2>${renderPitfallItems(sc)}</div>` : ""}
   <div class="card"><h2 class="sec" style="margin-top:0">扣分明细（含证据）</h2>
     <table><tr><th style="width:90px">维度</th><th style="width:52px">扣分</th><th>原因与证据</th></tr>${dedRows || '<tr><td colspan="3" class="muted">无重大扣分</td></tr>'}</table></div>
-  ${sc.pitfalls ? `<div class="card"><h2 class="sec" style="margin-top:0">难点 / 卡点 / 易错点（联席提炼对照）</h2>${renderPitfallItems(sc)}</div>` : ""}
   ${sc.kbCheck ? `<div class="card"><h2 class="sec" style="margin-top:0">主讲方法核对（双提知识库）</h2>${renderKbCheck(sc)}</div>` : ""}
   <div class="card"><h2 class="sec" style="margin-top:0">评分亮点（佐证高分维度）</h2>${strengthHtml}
     ${dimNames.slice(0,4).map(([n]) => flagsOf(n) ? `<div style="margin-top:8px"><b style="font-size:13px">${esc(n)} 红旗：</b>${flagsOf(n)}</div>` : "").join("")}
