@@ -35,14 +35,14 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE = os.path.join(HERE, "..", "assets", "report-template.html")
-VERSION = "1.12.1"
+VERSION = "1.13.0"
 D4 = ["学生缘", "逻辑性", "思维品质", "能量人格魅力"]
 BOARD = "板书"
 RATINGS = ["高", "中", "待观察"]
 DATA_RE = re.compile(r"/\* __DATA_START__ \*/[\s\S]*?/\* __DATA_END__ \*/;")
 # 定稿模板的内容指纹（把换行统一成 \n 后算 sha256）。模板任何一个字符被改动，脚本都拒绝生成——
 # 这是「结构锁」：所有人用的必须是同一份模板。模板确需改版时，同步更新此指纹并升级 VERSION。
-TEMPLATE_SHA256 = "781992a7a90dce7d0a4364c5ab351ed4bd882b93c664260114a8fbcf2447d74c"
+TEMPLATE_SHA256 = "cc76650fa1dc307c5d35b32af008856571dde312973b3e88179f2485bcab6054"
 STAMP_RE = re.compile(r"\n?<!-- 联席评课报告 · v([\d.]+) · [^\n]*-->")
 
 # ===== 内容规格（本人版 / 评委版强制；主讲版沿用原规则）=====
@@ -54,6 +54,7 @@ SPEC = {
     "checklist": 5,          # 自查清单：恰好 5 条（本人版）
     "reviewPoints": 3,       # 回看指引：恰好 3 条（本人版）
     "overall_paras": 3,      # 整体评价：恰好 3 段（结论与亮点 / 扣分与问题 / 置信度与说明）
+    "pitfalls": 3,           # 难点/卡点/易错点提炼对照：恰好 3 项，按 难点/卡点/易错点 顺序
 }
 SIGNALS_RANGE = {"高": (3, 3), "中": (2, 3), "待观察": (1, 3)}   # 潜质信号条数
 LIM = {   # 字数上限：写短，每个人的版式才一致
@@ -63,8 +64,11 @@ LIM = {   # 字数上限：写短，每个人的版式才一致
     "overall_first": 60, "overall_para": 320,
     "imp_title": 20, "imp_me": 80, "imp_best": 80, "imp_how": 100, "imp_verify": 60,
     "check_item": 30, "review_item": 60, "encourage": 50, "gate_reason": 80,
+    "pit_quote": 80, "pit_note": 60, "pit_summary": 80,
     "name": 20, "subject": 10, "topic": 60, "form": 10, "session_title": 40, "video_name": 80,
 }
+PIT_KINDS = ["难点", "卡点", "易错点"]   # 提炼对照项固定按此顺序
+PIT_STATUS = ["点破", "帮学生提炼", "隐含带过", "未点出"]   # 判定四档：前两档合格，隐含带过记学生缘 −1，未点出另记 ★ 红旗
 STANDARD_FLAGS = [   # 红旗只能用这些标准名称（后面可加「：补充说明」）
     "★★★ 拿写好的板书念稿",
     "★★★ 连续 4 分钟以上无互动",
@@ -358,6 +362,37 @@ def check_content_spec(score, where, errs):
     if isinstance(gate, dict):
         check_len(gate.get("reason"), "%s.gate.reason" % where, LIM["gate_reason"], errs, "门槛说明")
 
+    # —— 难点/卡点/易错点提炼对照：恰好 3 项（难点/卡点/易错点顺序），判定四档 ——
+    pit = score.get("pitfalls")
+    w = "%s.pitfalls" % where
+    if not isinstance(pit, dict):
+        errs.append("%s 缺 pitfalls（难点/卡点/易错点提炼对照：{items:[{kind,ts,quote,status,note}×3], summary}，格式见 references/评分数据示例.json）" % where)
+    else:
+        items = pit.get("items") if isinstance(pit.get("items"), list) else []
+        if check_exact(items, SPEC["pitfalls"], w, errs, "提炼对照项 items"):
+            for i, x in enumerate(items):
+                if not isinstance(x, dict):
+                    continue
+                wi = "%s.items[%d]" % (w, i)
+                if x.get("kind") != PIT_KINDS[i]:
+                    errs.append("%s.kind 必须是「%s」（第 %d 项固定按 难点/卡点/易错点 顺序）" % (wi, PIT_KINDS[i], i + 1))
+                if x.get("status") not in PIT_STATUS:
+                    errs.append("%s.status 只能是四档之一：点破 / 帮学生提炼 / 隐含带过 / 未点出" % wi)
+                elif x.get("status") == "未点出":
+                    if nonempty(x.get("quote")) or nonempty(x.get("ts")):
+                        errs.append("%s 判定为「未点出」时 quote / ts 必须留空（报告里显示为“全片未出现相关表述”）" % wi)
+                else:
+                    if not (nonempty(x.get("quote")) and nonempty(x.get("ts"))):
+                        errs.append("%s 判定为「%s」时必须给出联席原话 quote 和时间戳 ts" % (wi, x.get("status")))
+                    check_len(x.get("quote"), wi, LIM["pit_quote"], errs, "原话 quote")
+                if not nonempty(x.get("note")):
+                    errs.append("%s 缺 note（结合实际给这一项打分的简评，%d 字以内）" % (wi, LIM["pit_note"]))
+                check_len(x.get("note"), wi, LIM["pit_note"], errs, "简评 note")
+            check_no_dup([x.get("quote") for x in items if isinstance(x, dict) and nonempty(x.get("quote"))], w, errs, "提炼原话")
+        if not nonempty(pit.get("summary")):
+            errs.append("%s 缺 summary（覆盖总评：三项整体覆盖情况，%d 字以内）" % (w, LIM["pit_summary"]))
+        check_len(pit.get("summary"), w, LIM["pit_summary"], errs, "覆盖总评 summary")
+
     # —— 可选：AI 与人类评委一致性核对 ——
     cons = score.get("aiJudgeConsistency")
     if cons is not None and not isinstance(cons, list):
@@ -606,6 +641,10 @@ def quote_items(score):
         for i, x in enumerate(score.get(key) or []):
             if isinstance(x, dict):
                 yield "%s[%d]" % (key, i), x
+    pit = score.get("pitfalls") if isinstance(score.get("pitfalls"), dict) else {}
+    for i, x in enumerate(pit.get("items") or []):
+        if isinstance(x, dict) and nonempty(x.get("quote")):   # 「未点出」项无 quote，跳过引语核对
+            yield "pitfalls.items[%d]" % i, x
 
 
 def apply_transcript(score, where, tr, errs, stats):

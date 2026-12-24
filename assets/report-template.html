@@ -128,6 +128,11 @@ const DATA =
     },
     gate: { pass: true, reason: "四维均 ≥ 6", zeroFlags: false },
     potential: { rating: "高", signals: ["示例：课堂对话感强", "示例：卡点停顿自然"] },
+    pitfalls: { items: [
+      { kind: "难点", ts: "V1 04:12（上半）", quote: "这道题难就难在两边都在动（示例）", status: "点破", note: "难点一句点明，学生知道坑在哪（示例数据）" },
+      { kind: "卡点", ts: "", quote: "", status: "未点出", note: "全程未提卡点，学生卡在哪要自己猜（示例数据）" },
+      { kind: "易错点", ts: "V1 06:40（上半）", quote: "注意别忘了检验（示例）", status: "隐含带过", note: "提了但没点破，记学生缘 −1 扣分（示例数据）" }
+    ], summary: "示例数据：难点已点破、易错点隐含带过、卡点未点出。" },
     overall: "示例数据——这是模板文件的演示报告，真实报告由评课引擎注入评分数据后生成。首句是结论句。",
     improvements: [{ title: "示例改进项：收尾加一句方法归因", how: "讲完方法后补一句“为什么这招管用”", verify: "下次结尾能答上方法好在哪", best: "示例标杆：江亚一的收尾归因" }]
   }
@@ -234,6 +239,21 @@ function renderHighlightItems(sc) {
   return items || '<div class="muted">本次未登记亮点</div>';
 }
 
+/* ===== 难点 / 卡点 / 易错点提炼对照（固定组件）—— 数据：pitfalls = { items: [{kind,ts,quote,status,note}×3 按难点/卡点/易错点顺序], summary }
+   items.status 四档：点破 / 帮学生提炼（绿）· 隐含带过（黄）· 未点出（红，quote/ts 留空显示占位） ===== */
+function renderPitfallItems(sc) {
+  const pit = sc && sc.pitfalls;
+  if (!pit || !Array.isArray(pit.items) || !pit.items.length) return "";
+  const ST = { "点破": "t-green", "帮学生提炼": "t-green", "隐含带过": "t-amber", "未点出": "t-red" };
+  const rows = pit.items.map(x => `<tr>
+    <td><b>${esc(x.kind)}</b></td>
+    <td>${x.quote ? `<span class="ts">${esc(x.ts)}</span> “${esc(x.quote)}”` : '<span class="muted">全片未出现相关表述</span>'}</td>
+    <td>${x.status ? `<span class="tag ${ST[x.status] || "t-gray"}">${esc(x.status)}</span>` : ""}</td>
+    <td>${esc(x.note || "")}</td></tr>`).join("");
+  return `<table><tr><th style="width:58px">项</th><th>联席怎么提炼的（原话）</th><th style="width:92px">判定</th><th style="width:230px">简评</th></tr>${rows}</table>`
+    + (pit.summary ? `<div class="muted" style="margin-top:6px">覆盖总评：${esc(pit.summary)}</div>` : "");
+}
+
 /* ===== 本次重点改进（固定组件）—— 数据：improvements[] = { title, me, best, how, verify } ===== */
 function renderImprovementCards(sc, selfView) {
   const cards = ((sc && sc.improvements) || []).map(f => `
@@ -291,6 +311,7 @@ function renderJudgeBody(e, sess) {
   <div class="card"><h2 class="sec" style="margin-top:0">整体评价</h2><div style="font-size:14px">${overallHtml}</div></div>
   <div class="card"><h2 class="sec" style="margin-top:0">扣分明细（含证据）</h2>
     <table><tr><th style="width:90px">维度</th><th style="width:52px">扣分</th><th>原因与证据</th></tr>${dedRows || '<tr><td colspan="3" class="muted">无重大扣分</td></tr>'}</table></div>
+  ${sc.pitfalls ? `<div class="card"><h2 class="sec" style="margin-top:0">难点 / 卡点 / 易错点（联席提炼对照）</h2>${renderPitfallItems(sc)}</div>` : ""}
   <div class="card"><h2 class="sec" style="margin-top:0">评分亮点（佐证高分维度）</h2>${strengthHtml}
     ${dimNames.slice(0,4).map(([n]) => flagsOf(n) ? `<div style="margin-top:8px"><b style="font-size:13px">${esc(n)} 红旗：</b>${flagsOf(n)}</div>` : "").join("")}
   </div>
@@ -319,15 +340,17 @@ function renderSelfBody(e, sess) {
   ${lead}
   <h2 class="sec">一、逐维度表现（带原话证据）</h2>
   <div class="card">${renderDimEvidenceItems(sc)}</div>
-  <h2 class="sec">二、值得保持的亮点（别怀疑，继续做）</h2>
+  <h2 class="sec">二、难点 / 卡点 / 易错点：联席是怎么提炼的</h2>
+  <div class="card">${renderPitfallItems(sc) || '<div class="muted">本次未登记提炼对照</div>'}</div>
+  <h2 class="sec">三、值得保持的亮点（别怀疑，继续做）</h2>
   <div class="card" style="background:#f4faf6;border-color:#cde9d4">${renderHighlightItems(sc)}
     ${sc.potential && sc.potential.signals && sc.potential.signals.length ? `<div class="muted" style="margin-top:6px">潜质信号：${sc.potential.signals.map(esc).join("；")}</div>` : ""}</div>
   ${donePri ? `<h2 class="sec">上次改进项销项 🎉</h2><div class="card">${donePri}</div>` : ""}
-  <h2 class="sec">三、本次重点改进：就练这几项（其他先不管）</h2>
+  <h2 class="sec">四、本次重点改进：就练这几项（其他先不管）</h2>
   ${renderImprovementCards(sc, true)}
-  <h2 class="sec">四、下次录课前自查清单</h2>
+  <h2 class="sec">五、下次录课前自查清单</h2>
   <div class="card"><ul class="check">${checklist}</ul></div>
-  <h2 class="sec">五、回看指引</h2>
+  <h2 class="sec">六、回看指引</h2>
   <div class="card" style="font-size:13.5px">${reviewPts}</div>
   <div class="card" style="background:#f4f7fc">
     <b style="font-size:14px">📊 改进跟踪</b>

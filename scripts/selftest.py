@@ -122,7 +122,7 @@ def main():
             else:
                 bad("--verify ok", log.strip()[:200])
             tam = os.path.join(tmp, "tampered.html")
-            html = open(os.path.join(tmp, "self1.html"), encoding="utf-8").read().replace("<h2 class=\"sec\">五、回看指引</h2>", "<h2 class=\"sec\">五、回看指引（手改）</h2>", 1)
+            html = open(os.path.join(tmp, "self1.html"), encoding="utf-8").read().replace("<h2 class=\"sec\">六、回看指引</h2>", "<h2 class=\"sec\">六、回看指引（手改）</h2>", 1)
             open(tam, "w", encoding="utf-8").write(html)
             code, log = run(["--verify", tam])
             if code != 0 and '"verdict": "tampered"' in log:
@@ -164,6 +164,10 @@ def main():
         expect_reject("自查清单不是 5 条 → 拒绝", lambda d: d["score"]["checklist"].pop(), "必须恰好 5 条")
         expect_reject("回看指引不是 3 条 → 拒绝", lambda d: d["score"]["reviewPoints"].pop(), "必须恰好 3 条")
         expect_reject("缺结尾鼓励 → 拒绝", lambda d: d["score"].pop("encourage"), "encourage 缺失")
+        expect_reject("提炼对照项不是 3 条 → 拒绝", lambda d: d["score"]["pitfalls"]["items"].pop(), "必须恰好 3 条")
+        expect_reject("提炼对照项判定档乱写 → 拒绝", lambda d: d["score"]["pitfalls"]["items"][0].__setitem__("status", "讲得还行"), "只能是四档之一")
+        expect_reject("判定未点出却带原话 → 拒绝", lambda d: d["score"]["pitfalls"]["items"][0].__setitem__("status", "未点出"), "quote / ts 必须留空")
+        expect_reject("缺提炼对照数据 → 拒绝", lambda d: d["score"].pop("pitfalls"), "缺 pitfalls")
 
         code, out = run(["--kind", "self", "--data", DATA, "--out", os.path.join(tmp, "notr.html")])
         if code != 0 and "必须带 --transcript" in out:
