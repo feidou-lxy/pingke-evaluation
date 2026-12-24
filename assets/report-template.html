@@ -133,6 +133,12 @@ const DATA =
       { kind: "卡点", ts: "", quote: "", status: "未点出", note: "全程未提卡点，学生卡在哪要自己猜（示例数据）" },
       { kind: "易错点", ts: "V1 06:40（上半）", quote: "注意别忘了检验（示例）", status: "隐含带过", note: "提了但没点破，记学生缘 −1 扣分（示例数据）" }
     ], summary: "示例数据：难点已点破、易错点隐含带过、卡点未点出。" },
+    kbCheck: {
+      sources: [
+        { name: "wiki/methodology/函数四绝招.md", point: "函数题主讲口径：图象更直观，先图后式（示例数据）" }
+      ],
+      conclusion: "示例数据：与主讲方法一致，无口径冲突"
+    },
     overall: "示例数据——这是模板文件的演示报告，真实报告由评课引擎注入评分数据后生成。首句是结论句。",
     improvements: [{ title: "示例改进项：收尾加一句方法归因", how: "讲完方法后补一句“为什么这招管用”", verify: "下次结尾能答上方法好在哪", best: "示例标杆：江亚一的收尾归因" }]
   }
@@ -254,6 +260,16 @@ function renderPitfallItems(sc) {
     + (pit.summary ? `<div class="muted" style="margin-top:6px">覆盖总评：${esc(pit.summary)}</div>` : "");
 }
 
+/* ===== 主讲方法核对（固定组件，可选）—— 数据：kbCheck = { sources: [{name, point}×1–3], conclusion }
+   评课时连了双提知识库才写这个块；没核对就不写（报告不显示该板块） ===== */
+function renderKbCheck(sc) {
+  const kb = sc && sc.kbCheck;
+  if (!kb || !Array.isArray(kb.sources) || !kb.sources.length) return "";
+  const rows = kb.sources.map(x => `<div style="margin:5px 0;font-size:13.5px">▸ <span class="num" style="font-size:12.5px">${esc(x.name)}</span>${x.point ? ` —— ${esc(x.point)}` : ""}</div>`).join("");
+  return `<div style="margin:2px 0">${rows}</div>`
+    + (kb.conclusion ? `<div style="margin-top:8px;font-size:13.5px"><b>核对结论：</b>${esc(kb.conclusion)}</div>` : "");
+}
+
 /* ===== 本次重点改进（固定组件）—— 数据：improvements[] = { title, me, best, how, verify } ===== */
 function renderImprovementCards(sc, selfView) {
   const cards = ((sc && sc.improvements) || []).map(f => `
@@ -312,6 +328,7 @@ function renderJudgeBody(e, sess) {
   <div class="card"><h2 class="sec" style="margin-top:0">扣分明细（含证据）</h2>
     <table><tr><th style="width:90px">维度</th><th style="width:52px">扣分</th><th>原因与证据</th></tr>${dedRows || '<tr><td colspan="3" class="muted">无重大扣分</td></tr>'}</table></div>
   ${sc.pitfalls ? `<div class="card"><h2 class="sec" style="margin-top:0">难点 / 卡点 / 易错点（联席提炼对照）</h2>${renderPitfallItems(sc)}</div>` : ""}
+  ${sc.kbCheck ? `<div class="card"><h2 class="sec" style="margin-top:0">主讲方法核对（双提知识库）</h2>${renderKbCheck(sc)}</div>` : ""}
   <div class="card"><h2 class="sec" style="margin-top:0">评分亮点（佐证高分维度）</h2>${strengthHtml}
     ${dimNames.slice(0,4).map(([n]) => flagsOf(n) ? `<div style="margin-top:8px"><b style="font-size:13px">${esc(n)} 红旗：</b>${flagsOf(n)}</div>` : "").join("")}
   </div>
@@ -342,6 +359,7 @@ function renderSelfBody(e, sess) {
   <div class="card">${renderDimEvidenceItems(sc)}</div>
   <h2 class="sec">二、难点 / 卡点 / 易错点：联席是怎么提炼的</h2>
   <div class="card">${renderPitfallItems(sc) || '<div class="muted">本次未登记提炼对照</div>'}</div>
+  ${sc.kbCheck ? `<h2 class="sec">主讲方法核对（双提知识库）</h2><div class="card">${renderKbCheck(sc)}</div>` : ""}
   <h2 class="sec">三、值得保持的亮点（别怀疑，继续做）</h2>
   <div class="card" style="background:#f4faf6;border-color:#cde9d4">${renderHighlightItems(sc)}
     ${sc.potential && sc.potential.signals && sc.potential.signals.length ? `<div class="muted" style="margin-top:6px">潜质信号：${sc.potential.signals.map(esc).join("；")}</div>` : ""}</div>

@@ -168,6 +168,8 @@ def main():
         expect_reject("提炼对照项判定档乱写 → 拒绝", lambda d: d["score"]["pitfalls"]["items"][0].__setitem__("status", "讲得还行"), "只能是四档之一")
         expect_reject("判定未点出却带原话 → 拒绝", lambda d: d["score"]["pitfalls"]["items"][0].__setitem__("status", "未点出"), "quote / ts 必须留空")
         expect_reject("缺提炼对照数据 → 拒绝", lambda d: d["score"].pop("pitfalls"), "缺 pitfalls")
+        expect_reject("知识库核对文档清零 → 拒绝", lambda d: d["score"]["kbCheck"].__setitem__("sources", []), "必须给 1–3 条")
+        expect_reject("知识库核对缺结论 → 拒绝", lambda d: d["score"]["kbCheck"].pop("conclusion"), "缺 conclusion")
 
         code, out = run(["--kind", "self", "--data", DATA, "--out", os.path.join(tmp, "notr.html")])
         if code != 0 and "必须带 --transcript" in out:

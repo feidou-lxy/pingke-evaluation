@@ -35,14 +35,14 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE = os.path.join(HERE, "..", "assets", "report-template.html")
-VERSION = "1.13.1"
+VERSION = "1.14.0"
 D4 = ["学生缘", "逻辑性", "思维品质", "能量人格魅力"]
 BOARD = "板书"
 RATINGS = ["高", "中", "待观察"]
 DATA_RE = re.compile(r"/\* __DATA_START__ \*/[\s\S]*?/\* __DATA_END__ \*/;")
 # 定稿模板的内容指纹（把换行统一成 \n 后算 sha256）。模板任何一个字符被改动，脚本都拒绝生成——
 # 这是「结构锁」：所有人用的必须是同一份模板。模板确需改版时，同步更新此指纹并升级 VERSION。
-TEMPLATE_SHA256 = "cc76650fa1dc307c5d35b32af008856571dde312973b3e88179f2485bcab6054"
+TEMPLATE_SHA256 = "d1b16a11720a0c8effa576ca9bea85e87789f1aae615844a96edb5f0e99b592e"
 STAMP_RE = re.compile(r"\n?<!-- 联席评课报告 · v([\d.]+) · [^\n]*-->")
 
 # ===== 内容规格（本人版 / 评委版强制；主讲版沿用原规则）=====
@@ -65,6 +65,7 @@ LIM = {   # 字数上限：写短，每个人的版式才一致
     "imp_title": 20, "imp_me": 80, "imp_best": 80, "imp_how": 100, "imp_verify": 60,
     "check_item": 30, "review_item": 60, "encourage": 50, "gate_reason": 80,
     "pit_quote": 80, "pit_note": 60, "pit_summary": 80,
+    "kb_name": 80, "kb_point": 60, "kb_conclusion": 80,
     "name": 20, "subject": 10, "topic": 60, "form": 10, "session_title": 40, "video_name": 80,
 }
 PIT_KINDS = ["难点", "卡点", "易错点"]   # 提炼对照项固定按此顺序
@@ -392,6 +393,30 @@ def check_content_spec(score, where, errs):
         if not nonempty(pit.get("summary")):
             errs.append("%s 缺 summary（覆盖总评：三项整体覆盖情况，%d 字以内）" % (w, LIM["pit_summary"]))
         check_len(pit.get("summary"), w, LIM["pit_summary"], errs, "覆盖总评 summary")
+
+    # —— 主讲方法核对（可选）：做了知识库核对才写；写了就要条目、要点、结论齐全 ——
+    kb = score.get("kbCheck")
+    if kb is not None:
+        w = "%s.kbCheck" % where
+        if not isinstance(kb, dict):
+            errs.append("%s.kbCheck 必须是对象 {sources:[{name,point}×1–3], conclusion}" % where)
+        else:
+            srcs = kb.get("sources") if isinstance(kb.get("sources"), list) else []
+            if not (1 <= len(srcs) <= 3):
+                errs.append("%s.sources 必须给 1–3 条核对过的知识库文档（现在是 %d 条）；没做核对就不要写 kbCheck 块" % (w, len(srcs)))
+            for i, x in enumerate(srcs):
+                if isinstance(x, dict):
+                    wi = "%s.sources[%d]" % (w, i)
+                    if not nonempty(x.get("name")):
+                        errs.append("%s 缺 name（知识库页面路径，如 wiki/methodology/函数四绝招.md）" % wi)
+                    check_len(x.get("name"), wi, LIM["kb_name"], errs, "文档名 name")
+                    if not nonempty(x.get("point")):
+                        errs.append("%s 缺 point（这份文档对应的主讲口径要点，%d 字以内）" % (wi, LIM["kb_point"]))
+                    check_len(x.get("point"), wi, LIM["kb_point"], errs, "口径要点 point")
+            check_no_dup([x.get("name") for x in srcs if isinstance(x, dict)], w, errs, "知识库文档")
+            if not nonempty(kb.get("conclusion")):
+                errs.append("%s 缺 conclusion（核对结论：一致 / 不一致，%d 字以内；不一致的扣分见思维品质扣分明细）" % (w, LIM["kb_conclusion"]))
+            check_len(kb.get("conclusion"), w, LIM["kb_conclusion"], errs, "核对结论 conclusion")
 
     # —— 可选：AI 与人类评委一致性核对 ——
     cons = score.get("aiJudgeConsistency")
