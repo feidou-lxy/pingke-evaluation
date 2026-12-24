@@ -35,14 +35,14 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE = os.path.join(HERE, "..", "assets", "report-template.html")
-VERSION = "1.14.1"
+VERSION = "1.14.2"
 D4 = ["学生缘", "逻辑性", "思维品质", "能量人格魅力"]
 BOARD = "板书"
 RATINGS = ["高", "中", "待观察"]
 DATA_RE = re.compile(r"/\* __DATA_START__ \*/[\s\S]*?/\* __DATA_END__ \*/;")
 # 定稿模板的内容指纹（把换行统一成 \n 后算 sha256）。模板任何一个字符被改动，脚本都拒绝生成——
 # 这是「结构锁」：所有人用的必须是同一份模板。模板确需改版时，同步更新此指纹并升级 VERSION。
-TEMPLATE_SHA256 = "03ce30c32e2fe52151c5c0b4071bed28deafa182683b96b2999a6442fd6a7626"
+TEMPLATE_SHA256 = "c0670532ac63c70333f00b4cf523c0e978a68c018ba2f1cfd542de4ee5d629c4"
 STAMP_RE = re.compile(r"\n?<!-- 联席评课报告 · v([\d.]+) · [^\n]*-->")
 
 # ===== 内容规格（本人版 / 评委版强制；主讲版沿用原规则）=====

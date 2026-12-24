@@ -261,11 +261,12 @@ function renderPitfallItems(sc) {
 }
 
 /* ===== 主讲方法核对（固定组件，可选）—— 数据：kbCheck = { sources: [{name, point}×1–3], conclusion }
-   评课时连了双提知识库才写这个块；没核对就不写（报告不显示该板块） ===== */
+   评课时连了双提知识库才写这个块；没核对就不写（报告不显示该板块）。
+   name（页面路径）仅供内部溯源，报告里只显示人话的口径要点 point，不显示路径。 ===== */
 function renderKbCheck(sc) {
   const kb = sc && sc.kbCheck;
   if (!kb || !Array.isArray(kb.sources) || !kb.sources.length) return "";
-  const rows = kb.sources.map(x => `<div style="margin:5px 0;font-size:13.5px">▸ <span class="num" style="font-size:12.5px">${esc(x.name)}</span>${x.point ? ` —— ${esc(x.point)}` : ""}</div>`).join("");
+  const rows = kb.sources.map(x => `<div style="margin:5px 0;font-size:13.5px">▸ ${esc(x.point || "")}</div>`).join("");
   return `<div style="margin:2px 0">${rows}</div>`
     + (kb.conclusion ? `<div style="margin-top:8px;font-size:13.5px"><b>核对结论：</b>${esc(kb.conclusion)}</div>` : "");
 }
