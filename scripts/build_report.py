@@ -35,7 +35,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE = os.path.join(HERE, "..", "assets", "report-template.html")
-VERSION = "1.13.0"
+VERSION = "1.13.1"
 D4 = ["学生缘", "逻辑性", "思维品质", "能量人格魅力"]
 BOARD = "板书"
 RATINGS = ["高", "中", "待观察"]
